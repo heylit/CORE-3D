@@ -34,10 +34,6 @@ G0, G1, G2, G3 = MoveType.RAPID, MoveType.LINEAR, MoveType.ARC_CW, MoveType.ARC_
 IS = {"kontur-cep-delik": retracted_job} | {
     f"rastgele{s}": (lambda s=s: _random_job(s)) for s in (1, 2, 3, 4, 5, 20261018)
 }
-# Bulunan hatalar: düzeltme (ayrı oturum) gelince strict xfail kırmızıya döner ve işaret kaldırılır.
-hata_daire = pytest.mark.xfail(strict=True, reason="GRBL: tam daire X/Y'siz ve tek yay yazılıyor")
-hata_boy = pytest.mark.xfail(strict=True, reason="GRBL: post takım boyu farkını telafi / ret etmiyor")
-hata_247 = pytest.mark.xfail(strict=True, reason="Heidenhain: Q339, '~' ile aynı satırda")
 isler = pytest.mark.parametrize("is_ad", list(IS))
 grbl_gerek = pytest.mark.skipif(GRBL_IZ is None, reason="grbl_iz yok (scripts/grbl_iz_kur.sh)")
 
@@ -82,7 +78,6 @@ def _grbl_metni(yazici: str, ops) -> str:
     return write(ops, GRBL) if yazici == "write" else post(ops, makine("ORNEK-GRBL-ROUTER"))
 
 
-@hata_daire
 @pytest.mark.parametrize("yazici", ["write", "post"])
 def test_grbl_tam_daire_kesiliyor(yazici):
     """GRBL 1.1 (gcode.c 682–683): düzlemde eksen kelimesi olmayan yay hata 26 / 32 verir.
@@ -96,7 +91,6 @@ def test_grbl_tam_daire_kesiliyor(yazici):
     assert toplam == pytest.approx(2 * len(ops) * 2 * np.pi, rel=1e-3)
 
 
-@hata_daire
 @grbl_gerek
 @pytest.mark.parametrize("yazici", ["write", "post"])
 @pytest.mark.parametrize("is_ad", [*IS, "tam-daireler"])
@@ -109,7 +103,6 @@ def test_grbl_yazilimi_modelle_ayni(is_ad, yazici, tmp_path):
     assert not errs, "\n".join(errs[:10])
 
 
-@hata_boy
 def test_grbl_farkli_boylu_takimlar_telafisiz_yazilmaz():
     """GRBL'de takım tablosu yok: 15 mm uzun ikinci takım telafisiz 15 mm derine iner → CamError."""
     m = builtin_machines()["ORNEK-GRBL-ROUTER"]
@@ -118,7 +111,6 @@ def test_grbl_farkli_boylu_takimlar_telafisiz_yazilmaz():
         post(ops, m, ortala(m, ops, 75.0, z_ek=10.0))
 
 
-@hata_boy
 def test_grbl_takim_boyu_farki_yaziliyor():
     """SPEC 30: `post`, `length_offsets`'i olduğu gibi geçirir; her takımdan sonra G43.1 Z<ΔL>."""
     m = builtin_machines()["ORNEK-GRBL-ROUTER"]
@@ -130,6 +122,18 @@ def test_grbl_takim_boyu_farki_yaziliyor():
         ("2", ""),
         ("", "15."),
     ]
+
+
+@grbl_gerek
+def test_grbl_yazilimi_uzun_takimi_yukari_kaydiriyor(tmp_path):
+    """GRBL yazılımı G43.1 Z15 ile ikinci takımın bütün Z'lerini 15 mm yukarı alır (referans takıma göre)."""
+    m = builtin_machines()["ORNEK-GRBL-ROUTER"]
+    ops = iki_takim(takim(1, L=60.0), takim(2, L=75.0))
+    text = post(ops, m, ortala(m, ops, 75.0, z_ek=10.0), length_offsets={1: 0.0, 2: 15.0})
+    adimlar, hatalar = grbl_yazilimi(text, tmp_path)
+    assert not hatalar
+    dip = {S: min(a.p[2] for a in adimlar if not a.rapid and a.S == S) for S in (10000.0, 8000.0)}
+    assert dip == pytest.approx({10000.0: -1.0, 8000.0: -2.0 + 15.0}, abs=1e-4)
 
 
 # ------------------------------------------------------------------ Haas
@@ -165,22 +169,16 @@ def test_sinumerik_yorumlayicisi_modelle_ayni(is_ad):
 # ------------------------------------------------------------------ Heidenhain
 
 
-def _247_iki_satir(text: str) -> str:
-    """Yol testleri 247 yazımına takılmasın; yazım ayrı testte."""
-    return text.replace("SETTING ~ Q339", "SETTING ~\n  Q339")
-
-
 @pytest.mark.parametrize("is_ad", [*IS, "tam-daireler"])
 def test_heidenhain_yolu_modelle_ayni(is_ad):
     m = makine("ORNEK-HEIDENHAIN-DIK")
     ops = hazirla(tam_daireler() if is_ad == "tam-daireler" else IS[is_ad](), m)
-    act = HeidenhainRef().run(_247_iki_satir(post(ops, m)))
+    act = HeidenhainRef().run(post(ops, m))
     # CP bitişi yazılmaz, açıyla hesaplanır: sonraki başlangıç ve merkez 3 ondalıktan biraz sapabilir
     errs = [e for e in compare(expected(ops, 0.5), act) if "başlangıç" not in e and "merkez" not in e]
     assert not errs, "\n".join(errs[:10])
 
 
-@hata_247
 def test_heidenhain_247_devam_satiri():
     """`~` satır sonunda, `Q339` sonraki numarasız satırda (kaynaklar: `HeidenhainRef`)."""
     m = makine("ORNEK-HEIDENHAIN-DIK")

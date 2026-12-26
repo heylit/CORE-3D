@@ -18,9 +18,16 @@ import pytest
 
 from cam.post import builtin_machines, dialect_for, post
 from tests.cam.post_ortak import ortala, sinirla, takim
-from tests.reference.gcode_check import compare, expected, safety
+from tests.reference.gcode_check import compare, safety
 from tests.reference.gcode_ref import RefMachine
-from tests.reference.test_gcode_crosscheck import RS274, STOCK_TOP, _random_job, retracted_job, rs274_moves
+from tests.reference.test_gcode_crosscheck import (
+    RS274,
+    STOCK_TOP,
+    _random_job,
+    beklenen,
+    retracted_job,
+    rs274_moves,
+)
 
 ADLAR = ["ORNEK-GRBL-ROUTER", "ORNEK-FANUC-DIK", "ORNEK-HAAS-DIK"]
 L = 100.0  # mm, bütün takımların ölçü boyu
@@ -57,7 +64,7 @@ def test_K15_ref_machine_agrees(ad, is_ad):
     setup = ortala(m, ops, L, z_ek=10.0)
     text = post(ops, m, setup)
     tr = RefMachine(tool_change=d.tool_change, peck_clearance=d.peck_clearance).run(text)
-    errs = compare(expected(ops, d.peck_clearance), tr.moves)
+    errs = compare(beklenen(ops, d), tr.moves)
     assert not errs, "\n".join(errs[:20])
     fanuc_ailesi = m.controller in ("fanuc", "haas")
     errs = safety(tr, STOCK_TOP, require_tlo=fanuc_ailesi, require_wcs=fanuc_ailesi)
@@ -77,6 +84,6 @@ def test_K15_linuxcnc_rs274_agrees(ad, tmp_path):
     ops = hazirla(ops, m)
     setup = ortala(m, ops, L, z_ek=10.0)
     moves = rs274_moves(post(ops, m, setup), tmp_path)
-    errs = compare(expected(ops, d.peck_clearance), moves)
+    errs = compare(beklenen(ops, d), moves)
     errs = [e for e in errs if "takım" not in e and "devir" not in e]
     assert not errs, "\n".join(errs[:20])

@@ -57,7 +57,8 @@ contours – Cartesian coordinates" (L, CC, C), "Path contours – polar coordin
   (`G43` karşılığı yok). İş mili `M3` ilk hareket bloğuna eklenir (`L X+0 Y+0 Z+5 R0 FMAX M3`); `M5` geri
   çekme bloğuna eklenir.
 - İş sıfırı: tezgâhın ön ayar (preset) tablosu. `G54`..`G59` → profildeki `presets` eşlemesi
-  (`{"G54": 1, ...}`) ile `CYCL DEF 247 DATUM SETTING ~ Q339=+<n>`. Eşleme yoksa → `CamError`
+  (`{"G54": 1, ...}`) ile `CYCL DEF 247 DATUM SETTING ~`, ardından
+  numarasız devam satırı `  Q339=+<n>` (`~` yalnız satır sonunda; kullanıcı onayı, 2026-12-26). Eşleme yoksa → `CamError`
   (yanlış ön ayar satırı parçayı başka yere koyar; varsayılan eşleme yapılmaz).
 - Makine koordinatı (SPEC 30 `tool_change_z`): `L Z+<v> R0 FMAX M91` (M91: makine koordinatı, tek blok).
 - Program sonu: `L Z+<safe_z> R0 FMAX M30` (M30 iş milini de durdurur), sonra `END PGM`.
@@ -149,7 +150,8 @@ Aynı yol; program adı `1` (`program_no`):
 0 BEGIN PGM 1 MM
 1 ; POST ORNEK-HEIDENHAIN-DIK HEIDENHAIN
 2 ; DOGRULANMAMIS PROFIL - ILK PARCADA KURU CALISTIRIN
-3 CYCL DEF 247 DATUM SETTING ~ Q339=+1
+3 CYCL DEF 247 DATUM SETTING ~
+  Q339=+1
 4 TOOL CALL 1 Z S10000
 5 L X+0 Y+0 Z+5 R0 FMAX M3
 6 L Z-1 R0 F100
@@ -169,7 +171,7 @@ Bu iki dilin bağımsız, özgür bir yorumlayıcısı yok; LinuxCNC `rs274` yal
 gelir ve programın başında uyarı yorumu yazılır. Doğrulanması gerekenler:
 - Sinumerik: `T1 M6` + ayrı satırda `D1` (takım yönetimi açık tezgâhta `T="AD"` gerekebilir); `G71`'in
   tezgâhta varsayılan olması; noktasız sayı.
-- Heidenhain: `CYCL DEF 247` satırının tek satır yazımı (`~` ile devam), `M3`'ün ilk `L` bloğunda,
+- Heidenhain: `M3`'ün ilk `L` bloğunda,
   `M30`'un son geri çekme bloğunda olması; her `L`'de `R0`; `CP IPA` ile helis.
 
 ## Kapsam dışı

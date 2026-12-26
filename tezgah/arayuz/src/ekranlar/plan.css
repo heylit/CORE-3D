@@ -1,0 +1,49 @@
+/* SPEC 47a — Plan ekranı: özellik satırları, takım anahtarları, fark kartı, işlem şeridi. */
+.p-secim { width: 100%; padding: 8px 10px; border: 1px solid var(--cizgi); border-radius: 8px; background: var(--zemin); color: var(--yazi); font: inherit; text-overflow: ellipsis; }
+.p-aciklama { margin: 8px 0 12px; font-size: 12.5px; color: var(--soluk); }
+.p-liste { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.p-oz {
+  width: 100%; display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; padding: 9px 12px; text-align: left; cursor: pointer;
+  border: 1px solid var(--cizgi); border-left: 4px solid var(--r); border-radius: 8px; background: var(--panel);
+}
+.p-oz:hover { border-color: var(--silik); border-left-color: var(--r); }
+.p-oz[aria-pressed="true"] { background: var(--panel-2); border-color: var(--r); }
+.p-oz b { font-weight: 600; }
+.p-oz code { font: 600 11px var(--mono); color: var(--soluk); align-self: center; }
+.p-oz .p-neden { grid-column: 1 / 3; font-size: 12.5px; color: var(--hata); }
+.p-oz .p-neden code { display: block; margin-top: 2px; }
+.p-oz .p-not { grid-column: 1 / 3; font-size: 12px; color: var(--uyari); }
+.p-cipler { grid-column: 1 / 3; display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; }
+.p-cip { font: 600 11px var(--mono); padding: 1px 6px; border-radius: 4px; color: var(--yazi); background: color-mix(in srgb, var(--c) 28%, transparent); }
+.p-takimlar { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 10px; }
+.p-takim { display: flex; align-items: center; gap: 8px; padding: 3px 0; font-size: 12.5px; cursor: pointer; min-width: 0; }
+.p-takim span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.p-takim.kapali span { color: var(--soluk); text-decoration: line-through; }
+.p-takim input, .p-secenek input[type="checkbox"] { accent-color: var(--pirinc); width: 16px; height: 16px; flex: none; margin: 0; }
+.p-secenek { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 5px 0; font-size: 13px; }
+.p-secenek input[type="number"] { width: 104px; padding: 4px 8px; border: 1px solid var(--cizgi); border-radius: 6px; background: var(--zemin); text-align: right; font: 600 13px var(--mono); }
+.p-fark { margin-top: 10px; padding: 10px 12px; border: 1px solid var(--pirinc); border-radius: 8px; background: var(--zemin); display: flex; flex-wrap: wrap; gap: 6px; }
+.p-fark b { flex-basis: 100%; font-size: 13px; }
+.p-fark .rozet { background: var(--panel-2); white-space: normal; overflow-wrap: anywhere; }
+.p-fark .rozet.eklendi, .p-fark .rozet.kurtuldu { color: var(--tamam); }
+.p-fark .rozet.planlanamadi, .p-fark .rozet.cikti { color: var(--hata); }
+.p-eylem { display: flex; flex-direction: column; gap: 8px; }
+.p-eylem button, .p-sifirla, .p-bag button {
+  border: 1px solid var(--cizgi); background: var(--panel-2); border-radius: 6px; padding: 7px 12px; cursor: pointer; font-weight: 600;
+}
+.p-eylem button.birincil { background: var(--pirinc); color: #1b1407; border-color: var(--pirinc); }
+.p-eylem button:disabled, .p-sifirla:disabled { opacity: .5; cursor: progress; }
+.p-sifirla { margin-top: 8px; padding: 4px 10px; font-size: 12.5px; }
+.p-bag { display: flex; gap: 6px; padding: 10px 16px 0; }
+.p-bag button { padding: 3px 10px; font-size: 12.5px; color: var(--soluk); }
+.p-bag button[aria-pressed="true"] { color: var(--yazi); border-color: var(--pirinc); }
+.p-gc div { cursor: default; }
+.p-serit { position: absolute; inset: 0; display: flex; gap: 2px; padding: 20px 12px; overflow-x: auto; background: var(--panel); }
+.p-klip {
+  flex: var(--s) 1 0; min-width: 34px; border: 0; border-left: 3px solid var(--c); border-radius: 0 4px 4px 0; padding: 6px 8px; cursor: pointer; text-align: left;
+  background: color-mix(in srgb, var(--c) 22%, transparent); overflow: hidden; white-space: nowrap; font-size: 12px; font-weight: 600;
+}
+.p-klip small { display: block; font: 600 11px var(--mono); color: var(--soluk); }
+.p-klip[aria-pressed="true"] { background: color-mix(in srgb, var(--c) 48%, transparent); }
+.p-klip:focus-visible { outline-offset: -2px; }
+@media (max-width: 520px) { .p-takimlar { grid-template-columns: 1fr; } }

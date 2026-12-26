@@ -18,8 +18,8 @@ K12'nin kullanıcı makinesinde elle kabulü (OneDrive'lı masaüstü dahil). Ay
 - `kontrol.py` çıktısı dosyaya / `nul`'a yönlenince cp1252'de UnicodeEncodeError veriyor, `baslat.bat` bunu "port dolu"
   sanıyordu. `kur.bat` ve `baslat.bat` artık `PYTHONUTF8=1` veriyor (`kontrol.py` değişmedi).
 - `kur.bat` katı modeli gerçekten kurup deniyor (3b): build123d sürümü uyumsuzsa artık "tam" demiyor, 2 ile çıkıyor.
-- `kur.bat` `.[mesh]`'i de kuruyor (3c): Analiz ekranı gmsh olmadan kapalıydı. SPEC metni yalnız `web` ve `cad` der;
-  kullanıcı onayı PR'da istenir.
+- `kur.bat` `.[mesh]`'i de kuruyor (3c): Analiz ekranı gmsh olmadan kapalıydı. kullanıcı
+  onayladı (SPEC 55 karar 5).
 - Deneme, `test.yml` işi dalda geçici değiştirilerek elle çalıştırıldı (51952740909, 51956319439) ve geri alındı.
 - Denenmedi: OneDrive'a yönlendirilmiş masaüstü, internetsiz kurulum, Türkçe Windows, Windows 10 / 11.
 

@@ -125,6 +125,24 @@ def write_inp(model: Model, path: str | Path) -> None:
     Path(path).write_text(to_inp(model), encoding="utf-8")
 
 
+def to_inp_buckle(model: Model, n_modes: int = 4) -> str:
+    """Doğrusal burkulma girdisi: `to_inp`'in ağı ve malzemesi + *BUCKLE adımı (SPEC 68a).
+
+    Mesnetler adımdan önce yazılır, `model.loads` referans yüktür (*CLOAD); çarpanlar ccx'in `.dat`
+    dosyasına çıkar. Yük yok, sıfırdan farklı mesnet değeri ya da n_modes < 1 → ModelError.
+    """
+    if isinstance(n_modes, bool) or not isinstance(n_modes, (int, np.integer)) or n_modes < 1:
+        raise ModelError(f"n_modes en az 1 olan bir tamsayı olmalı (n_modes={n_modes!r})")
+    if not model.loads:
+        raise ModelError("CalculiX burkulma yazıcısı: referans yük (model.loads) gerekli")
+    if any(bc.value != 0.0 for bc in model.bcs):
+        raise ModelError("CalculiX burkulma yazıcısı: mesnet değerleri sıfır olmalı")
+    ag, adim = to_inp(model).split("*STEP\n*STATIC\n")
+    i, j = adim.index("*CLOAD\n"), adim.index("*NODE PRINT")
+    mesnet, yuk = adim[:i], adim[i:j]
+    return f"{ag}{mesnet}*STEP\n*BUCKLE\n{n_modes}\n{yuk}*NODE FILE\nU\n*END STEP\n"
+
+
 def to_inp_thermal(
     model: Model,
     k: float | Mapping[str, float],

@@ -13,6 +13,12 @@ yazdığı "Failed to load resource ... 422" konsol iletisini hata sayıyor; tes
 | 2026-10-18 | pytest 4963 (36 atlandı), vitest 108, e2e 3/4 | e2e K11 eskiz: yalnız afterEach konsol kuralı | tam takım yerelde |
 
 ## Son oturum
+**2026-12-26**
+- Hata düzeltmesi: `kes` + `geri` bölgeyi v'de aynalıyordu (normal ters çevrilince `ydir = normal × xdir` de döner).
+  Bölge artık ters düzlemin uv'sine taşınıyor (`_ters_duzlem`, `_ayna_v`); `Kesim` kaydı da dünyada doğru yerde.
+- Açık: `extrude_cut` kör kesimde de +PAY (1 mm) yukarıdan başlıyor; eskiz düzlemi gövdenin içindeyse öbür
+  yandan 1 mm fazla malzeme kalkar (SPEC 26 PAY'i yalnız boydan boya için tanımlar).
+
 **2026-10-18**
 - SPEC yazıldı ve onaylandı (10:38). SPEC 17 (#39) ve 24 (#40) main'de.
 - İskelet: `geometry/extrude.py`, `tezgah/ifade.py`, `tezgah/modelleme.py`, `tezgah/model_kopru.py`,

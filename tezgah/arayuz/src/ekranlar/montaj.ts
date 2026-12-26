@@ -636,7 +636,7 @@ function komutlar(): Komut[] {
       anahtar_kelimeler: [p.anahtar.toLocaleLowerCase("tr")],
       desen: `${p.anahtar} <sayı>`,
       calistir: (sayi?: number) => (sayi === undefined ? undefined : uygula(b, sayi)),
-      yama: (sayi: number) => [{ bolum: "torna_isleri", isaretci: `/parametreler/${p.is}/${p.anahtar}`, deger: sayi }],
+      yama: (sayi: number) => [{ bolum: "torna_isleri", isaretci: `/${p.is}/parametreler/${p.anahtar}`, deger: sayi }],
     };
   });
   return [

@@ -22,8 +22,17 @@ Her eleman modülü şu fonksiyonları sağlar (sözleşme):
         Kütle matrisi [t], ke ile aynı boyut ve DOF sırası; tutarlı veya toplanmış (specs/45-modal.md).
         Sağlamayan eleman tipi core.modal'da ModelError verir.
 
+    kg(element, model, sigma0) -> np.ndarray         (isteğe bağlı; burkulma için)
+        Geometrik rijitlik (başlangıç gerilmesi) matrisi, ke ile aynı boyut ve DOF sırası
+        (specs/68a-burkulma.md).
+        Sağlamayan eleman tipi core.burkulma'da ModelError verir.
+
     kt(element, model, k) -> np.ndarray              (isteğe bağlı; ısıl eleman)
         Isıl iletkenlik matrisi, düğüm başına bir sıcaklık serbestliği (specs/56-isil-analiz.md).
+
+    ct(element, model, rho_cp, lumped=False) -> np.ndarray   (isteğe bağlı; geçici ısıl)
+        Isıl kapasite matrisi, kt ile aynı boyut; tutarlı veya topaklı
+        (specs/68b-gecici-isil-termomekanik.md).
 
 ke ve dofs her elemanda zorunludur.
 

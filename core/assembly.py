@@ -63,3 +63,21 @@ def assemble_M(model: Model, lumped: bool = False) -> sp.csr_matrix:
         m = eleman.me(e, model, lumped=lumped)
         parcalar.append((eleman.dofs(e, model), m))
     return _birlestir(parcalar, model.n_dof)
+
+
+def assemble_Kg(model: Model, sigma0: dict[int, np.ndarray]) -> sp.csr_matrix:
+    """Tüm elemanların kg matrislerini global Kg'ye ekler (n_dof x n_dof, seyrek).
+
+    sigma0: eleman id -> eleman gerilmesi (tet4: (6,) Voigt; tet10: (4, 6), Gauss noktası başına).
+    kg sağlamayan eleman tipi veya sigma0'da olmayan eleman → ModelError. Teori: specs/68a-burkulma.md
+    """
+    parcalar = []
+    for e in model.elements:
+        eleman = elements.get(e.type)
+        if not hasattr(eleman, "kg"):
+            raise ModelError(f"Eleman tipi '{e.type}' geometrik rijitlik (kg) sağlamıyor")
+        if e.id not in sigma0:
+            raise ModelError(f"Eleman {e.id} için başlangıç gerilmesi (sigma0) verilmedi")
+        k = eleman.kg(e, model, sigma0[e.id])
+        parcalar.append((eleman.dofs(e, model), k))
+    return _birlestir(parcalar, model.n_dof)

@@ -80,7 +80,7 @@ def test_near_full_arc_stays_full_circle(t):
     tp = tiny_arc_path(t, 2 * math.pi - 4e-5)
     assert tp.length() == pytest.approx(20 * math.pi, abs=1e-3)
     (got,) = read(write([tp], GRBL, safe_z=SAFE_Z), {1: tp.tool}, GRBL)
-    assert [m.type for m in cutting(got)] == [t]
+    assert [m.type for m in cutting(got)] == [t, t]  # GRBL: tam daire iki yarım yay
     assert got.length(CUT_TYPES) == pytest.approx(tp.length(), abs=1e-3)
 
 

@@ -128,8 +128,21 @@ def _altin(p0x, p0y, p0z, p1x, p1y, p1z, x, y, R):
 
 
 @njit(cache=True)
-def _kure(p0x, p0y, p0z, p1x, p1y, p1z, x, y, R):
-    """ball_envelope (kapalı form kapsül, iz sınırı halkasında _altin), tek hücre."""
+def _kure_sabit(p0x, p0y, p0z, p1x, p1y, p1z):
+    """Hareket başına sabitler: (|u_xy|², |u|, ê_x, ê_y, ê_z, α); düşey harekette yalnız ilki kullanılır."""
+    ux = p1x - p0x
+    uy = p1y - p0y
+    uz = p1z - p0z
+    Lxy2 = ux * ux + uy * uy
+    if Lxy2 < 1e-24:
+        return Lxy2, 0.0, 0.0, 0.0, 0.0, 0.0
+    L = math.sqrt(Lxy2 + uz * uz)
+    return Lxy2, L, ux / L, uy / L, uz / L, Lxy2 / (L * L)
+
+
+@njit(cache=True)
+def _kure(p0x, p0y, p0z, p1x, p1y, p1z, x, y, R, sabit):
+    """ball_envelope (kapalı form kapsül, iz sınırı halkasında _altin), tek hücre. sabit: _kure_sabit."""
     R2 = R * R
     sinir = R2 * (1 + _PAY) + 1e-18
     wx = x - p0x
@@ -145,16 +158,10 @@ def _kure(p0x, p0y, p0z, p1x, p1y, p1z, x, y, R):
         e = min(e, p1z + R - math.sqrt(max(R2 - d1, 0.0)))
     ux = p1x - p0x
     uy = p1y - p0y
-    uz = p1z - p0z
-    Lxy2 = ux * ux + uy * uy
+    Lxy2, L, ex, ey, ez, alfa = sabit
     if Lxy2 < 1e-24:
         dseg2 = d0
     else:
-        L = math.sqrt(Lxy2 + uz * uz)
-        ex = ux / L
-        ey = uy / L
-        ez = uz / L
-        alfa = Lxy2 / (L * L)
         A = wx * ex + wy * ey
         p = wx * ux + wy * uy
         dik2 = d0 - p * p / Lxy2
@@ -171,52 +178,62 @@ def _kure(p0x, p0y, p0z, p1x, p1y, p1z, x, y, R):
 
 
 @njit(cache=True)
+def _aday_satiri(zr, wxs, zmin, wy, ux, uy, ters, R2, dis, z_sinir, aday):
+    """Küresel uç, tek satır (zr: z dilimi, wxs: x − p0x): aday[m] = hücrede kaldırma olabilir mi?
+
+    Dallanmasız (SIMD'e uygun). Elenen hücrede kaldırma kesin yoktur: z ≤ zmin; ya da xy'de
+    parçaya uzaklık² d² > dis (zarf ∞); ya da z ≤ min(z_uç) + R − √(R² − d²) − 1e-9 ≤ e.
+    Son koşul köksüz: q = z_sinir − z ≥ 0 ve R² − d² + pay ≤ q².
+    Paylar d²'nin yuvarlama hatasından (~1e-13) büyüktür; kararı her zaman tam zarf (_kure) verir.
+    """
+    for m in range(aday.size):
+        zc = zr[m]
+        wx = wxs[m]
+        t = min(max((wx * ux + wy * uy) * ters, 0.0), 1.0)
+        ax = wx - t * ux
+        ay = wy - t * uy
+        d2 = ax * ax + ay * ay
+        q = z_sinir - zc
+        aday[m] = (zc > zmin) & (d2 <= dis) & ((q < 0.0) | (R2 - d2 + 1e-10 > q * q))
+
+
+@njit(cache=True)
 def zmap_hareket(z, zmin, x0, dx, y0, dy, j0, j1, i0, i1, p0, p1, R, kure, ev_c, ev_z, say):
     """Pencere [j0, j1) × [i0, i1) üzerinde hareketin kaldırması.
 
     Dönüş: (kaldırılan boy toplamı, olay sayısı). Değişen hücreler ev_c / ev_z'ye (satır sıralı) yazılır,
-    say[hücre] artar. Küresel uçta iki erken çıkış (sonucu değiştirmez): iz dışındaki hücre (zarf ∞) ve
-    alt sınırın e ≥ min(z_uç) + h(d_parça) bile üstünde kalan hücre (kaldırma olamaz).
+    say[hücre] artar. Küresel uçta kaldırma olamayacak hücreler satır satır elenir (_aday_satiri; sonucu
+    değiştirmez).
     """
     nx = z.shape[1]
     toplam = 0.0
     n = 0
     R2 = R * R
-    dis = max(R2 * (1 + _PAY) + 1e-18, R2 + R2 * _HALKA)  # bunun ötesinde zarf ∞ (halka dahil)
-    ux = p1[0] - p0[0]
-    uy = p1[1] - p0[1]
-    Lxy2 = ux * ux + uy * uy
-    z_uc = min(p0[2], p1[2])
+    p0x, p0y, p0z = p0[0], p0[1], p0[2]
+    p1x, p1y, p1z = p1[0], p1[1], p1[2]
+    ux = p1x - p0x
+    uy = p1y - p0y
+    sabit = _kure_sabit(p0x, p0y, p0z, p1x, p1y, p1z)
+    ters = 0.0 if sabit[0] < 1e-24 else 1.0 / sabit[0]
+    dis = R2 * (1 + 2 * _HALKA) + 1e-10  # bunun ötesinde zarf ∞ (halka ve yuvarlama payı dahil)
+    z_sinir = min(p0z, p1z) + R - 1e-9
+    aday = np.ones(i1 - i0, dtype=np.bool_)
+    wxs = x0 + (np.arange(i0, i1) + 0.5) * dx - p0x
     for j in range(j0, j1):
         y = y0 + (j + 0.5) * dy
-        wy = y - p0[1]
+        if kure:
+            _aday_satiri(z[j, i0:i1], wxs, zmin, y - p0y, ux, uy, ters, R2, dis, z_sinir, aday)
         for i in range(i0, i1):
-            x = x0 + (i + 0.5) * dx
+            if not aday[i - i0]:
+                continue
             z_once = z[j, i]
             if z_once <= zmin:
                 continue
+            x = x0 + (i + 0.5) * dx
             if kure:
-                wx = x - p0[0]
-                d0 = wx * wx + wy * wy
-                if Lxy2 < 1e-24:
-                    dseg2 = d0
-                else:
-                    tp = (wx * ux + wy * uy) / Lxy2
-                    if tp <= 0.0:
-                        dseg2 = d0
-                    elif tp >= 1.0:
-                        vx = x - p1[0]
-                        vy = y - p1[1]
-                        dseg2 = vx * vx + vy * vy
-                    else:
-                        dseg2 = d0 - tp * (wx * ux + wy * uy)
-                if dseg2 > dis:
-                    continue
-                if z_once <= z_uc + R - math.sqrt(max(R2 - dseg2, 0.0)) - 1e-9:
-                    continue
-                e = _kure(p0[0], p0[1], p0[2], p1[0], p1[1], p1[2], x, y, R)
+                e = _kure(p0x, p0y, p0z, p1x, p1y, p1z, x, y, R, sabit)
             else:
-                e = _duz(p0[0], p0[1], p0[2], p1[0], p1[1], p1[2], x, y, R)
+                e = _duz(p0x, p0y, p0z, p1x, p1y, p1z, x, y, R)
             z_yeni = max(zmin, min(z_once, e))
             if z_yeni < z_once:
                 toplam += z_once - z_yeni

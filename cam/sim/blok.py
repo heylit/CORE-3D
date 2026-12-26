@@ -44,6 +44,8 @@ def merge_collinear(moves: list[Move], tol: float = 1e-9, start=None) -> list[tu
         if p_bas is not None and moves[i].type is MoveType.LINEAR:
             noktalar = [p_bas, np.asarray(moves[i].end, dtype=float)]
             while j + 1 < n and _uyar(moves[i], moves[j + 1]):
+                if len(noktalar) == 2 and _kirik(*noktalar, moves[j + 1].end, tol):
+                    break
                 aday = noktalar + [np.asarray(moves[j + 1].end, dtype=float)]
                 if not _dogru(np.array(aday), tol):
                     break
@@ -57,6 +59,17 @@ def merge_collinear(moves: list[Move], tol: float = 1e-9, start=None) -> list[tu
 
 def _uyar(a: Move, b: Move) -> bool:
     return b.type is MoveType.LINEAR and b.feed == a.feed
+
+
+def _kirik(a, b, c, tol: float) -> bool:
+    """Ucuz ön eleme: b, a → c doğrusundan açıkça (> 2·tol) uzak mı? Değilse karar _dogru'nun."""
+    ux, uy, uz = float(c[0] - a[0]), float(c[1] - a[1]), float(c[2] - a[2])
+    wx, wy, wz = float(b[0] - a[0]), float(b[1] - a[1]), float(b[2] - a[2])
+    L2 = ux * ux + uy * uy + uz * uz
+    if L2 <= 4 * tol * tol:
+        return False
+    vx, vy, vz = uy * wz - uz * wy, uz * wx - ux * wz, ux * wy - uy * wx
+    return vx * vx + vy * vy + vz * vz > 4 * tol * tol * L2
 
 
 def _dogru(P: np.ndarray, tol: float) -> bool:

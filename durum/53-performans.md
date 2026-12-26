@@ -3,8 +3,8 @@
 Dal: `claude/spec-05-cam-sim-ch33p2` · Oturum: bulut
 
 ## Sıradaki adım
-numba pyproject PR'ı (DURUM thread'i) birleşince main alınacak; test thread'i `test_K4_B2_hiz` xfail'ini
-kaldıracak; CI ölçümü (B2) buraya yazılacak; pytest + kapi yeşilse birleştirme.
+numba pyproject PR'ı (#153) birleşince main alınacak; ayrı test oturumunun `test_K4_B2_hiz` xfail kaldırma
+commit'i cherry-pick edilecek; CI ölçümü (B2) buraya yazılacak; pytest + kapi yeşilse birleştirme.
 
 ## Ölçümler (0.1 mm z-map, bulut oturumu; bu makinede bellek sayfa hataları pahalı, CI daha hızlı olmalı)
 | Program | Yol | Süre | Not |
@@ -21,6 +21,12 @@ kaldıracak; CI ölçümü (B2) buraya yazılacak; pytest + kapi yeşilse birle�
   numba yoksa `VAR = False` → numpy yolu (sonuç aynı; B1 0.5 mm'de iki yol eski yolla birebir).
 - Bu makinede (bellek sayfa hataları çok pahalı): B1 3.2 s; B2 toplam ~42 s, çekirdek ~13 s, kalanı 94 M olayın
   bellek yazımı / yerleştirmesi (4.5 GB RSS). CI ölçümü bekleniyor.
+
+### 2026-12-26 hızlandırması (sonuç bit düzeyinde aynı: B1 0.1, B2 0.5 ve 0.1 mm'de z-map, olaylar ve adımlar)
+Aynı bulut makinesinde (4 çekirdek) B2 0.1 mm: 13.3 s → 8.0 s; B1: 1.95 s civarı. Sınır 10 s, CI'da henüz ölçülmedi.
+- Hücre elemesi satır başına dallanmasız döngüde (`_aday_satiri`), kapsül sabitleri hareket başına bir kez.
+- Gövde denetimi: stok üst sınırı gövdenin altındaysa pencere taranmaz.
+- Olay tamponu büyürken kopyalanmaz (parça listesi); birleştirmede ucuz doğrusallık ön elemesi (`_kirik`).
 
 ## Uygulama notları
 - `merge=True`: hareketin alt adımları ve aynı doğrudaki ardışık G1'ler tek süpürme. Gövde denetimi hareket öncesi

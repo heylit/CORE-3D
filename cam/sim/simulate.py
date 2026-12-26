@@ -225,29 +225,39 @@ def _rel(w, W):
     return tuple(slice(s.start - S.start, s.stop - S.start) for s, S in zip(w, W, strict=True))
 
 
+_TAMPON = 1 << 22  # olay tamponunun en büyük boyu
+
+
 class _Olaylar:
-    """Olay kaydı: (hücre, z) tek büyüyen tamponda, adım başına bir parça (başlangıç, k).
+    """Olay kaydı: (hücre, z) tamponlarda, adım başına bir parça (başlangıç, k). Dolan tampon `dolu`ya kalkar,
+    kopyalanmaz; yenisi iki kat büyük açılır (en çok _TAMPON).
 
     Sonuç (hücre, k) sıralı: hücre başına sayım + sıra → doğrudan yerleştirme (lexsort ile aynı sonuç).
     """
 
     def __init__(self, ncell: int) -> None:
-        self.c = np.empty(1 << 16, dtype=np.int32)
-        self.z = np.empty(1 << 16)
+        self.dolu: list[tuple] = []  # (c, z, bas, k), kayıt sırasında
+        self._ac(1 << 16)
+        self.say = np.zeros(ncell, dtype=np.int64)
+
+    def _ac(self, boy: int) -> None:
+        self.c = np.empty(boy, dtype=np.int32)
+        self.z = np.empty(boy)
         self.n = 0
         self.bas: list[int] = []
         self.k: list[int] = []
-        self.say = np.zeros(ncell, dtype=np.int64)
+
+    def _parcalar(self) -> tuple:
+        """Açık tampon: (c, z, parça sınırları, parça k'ları)."""
+        return self.c, self.z, np.array(self.bas + [self.n], dtype=np.int64), np.array(self.k, dtype=np.int32)
 
     def yer(self, m: int) -> None:
-        """En az m olaylık boş yer."""
+        """Açık tamponda en az m olaylık boş yer."""
         if self.n + m > self.c.size:
-            boy = max(2 * self.c.size, self.n + m)
-            c = np.empty(boy, dtype=np.int32)
-            z = np.empty(boy)
-            c[: self.n] = self.c[: self.n]
-            z[: self.n] = self.z[: self.n]
-            self.c, self.z = c, z
+            boy = max(min(2 * self.c.size, _TAMPON), m)
+            if self.k:
+                self.dolu.append(self._parcalar())
+            self._ac(boy)
 
     def yazildi(self, m: int, k: int) -> None:
         """Tampona n'den itibaren m olay yazıldı (say güncellenmiş)."""
@@ -273,16 +283,15 @@ class _Olaylar:
         k_ = np.empty(cell_.size, dtype=np.int32)
         z_ = np.empty(cell_.size)
         yer0 = offsets[:-1].copy()  # hücrenin sıradaki boş yeri
-        bas = np.array(self.bas + [self.n], dtype=np.int64)
-        kk = np.array(self.k, dtype=np.int32)
-        if hizli.VAR:
-            hizli.yerlestir(self.c, self.z, bas, kk, yer0, k_, z_)
-        else:
-            for p in range(len(self.k)):
-                c = self.c[bas[p] : bas[p + 1]]
+        for c_, zs, bas, kk in [*self.dolu, self._parcalar()]:
+            if hizli.VAR:
+                hizli.yerlestir(c_, zs, bas, kk, yer0, k_, z_)
+                continue
+            for p in range(kk.size):
+                c = c_[bas[p] : bas[p + 1]]
                 yer = yer0[c]
                 k_[yer] = kk[p]
-                z_[yer] = self.z[bas[p] : bas[p + 1]]
+                z_[yer] = zs[bas[p] : bas[p + 1]]
                 yer0[c] += 1
         return cell_, k_, z_, offsets
 
@@ -312,6 +321,7 @@ class _Sim:
         self.olay = _Olaylar(grid.nx * grid.ny)
         self.block = block
         self.merge = merge
+        self.z_ust = float(field.top((slice(None), slice(None))).max())  # yüzeyin üst sınırı (yalnız alçalır)
         # id(takım) → (takım, ρ_max, H_min); takım da tutulur ki id yeniden kullanılmasın
         self._govde: dict[int, tuple] = {}
 
@@ -326,10 +336,9 @@ class _Sim:
             self.coll[(kind, k)] = Collision(kind, k, op, at, d)
 
     def _win(self, pts: list[np.ndarray], rho: float):
-        P = np.array(pts)
-        lo = P.min(axis=0) - rho
-        hi = P.max(axis=0) + rho
-        return self.g.window(lo[0], hi[0], lo[1], hi[1])
+        xs = [float(p[0]) for p in pts]
+        ys = [float(p[1]) for p in pts]
+        return self.g.window(min(xs) - rho, max(xs) + rho, min(ys) - rho, max(ys) + rho)
 
     def _xy(self, w):
         return np.meshgrid(self.xs[w[1]], self.ys[w[0]])
@@ -456,6 +465,8 @@ class _Sim:
             steps = body_steps(tool)
             self._govde[anahtar] = (tool, max(tool.D / 2, steps[-1][0]), steps[0][1])
         _, rho_max, H_min = self._govde[anahtar]
+        if self.z_ust <= min(float(p[2]) for p in pts) + H_min + self.tol:
+            return True  # başlangıç yüzeyinin en yüksek noktası bile gövdenin altında (yüzey yalnız alçalır)
         wb = self._win(pts, rho_max)
         if wb is None:
             return True

@@ -16,7 +16,7 @@ import numpy as np
 from core.elements.tet4 import DOF_SIRASI, D
 from core.model import Element, Model, ModelError
 
-__all__ = ["D", "volume", "ke", "dofs", "me", "stress_gauss", "stress", "stress_nodes"]
+__all__ = ["D", "volume", "ke", "dofs", "me", "kg", "stress_gauss", "stress", "stress_nodes"]
 
 # Kenar düğümü (0 tabanlı indeks 4..9) -> iki köşesi
 KENARLAR = ((0, 1), (1, 2), (2, 0), (0, 3), (1, 3), (2, 3))
@@ -155,6 +155,26 @@ def me(element: Element, model: Model, lumped: bool = False) -> np.ndarray:
         n = N(L)
         m += w * detJ * np.outer(n, n)
     return np.kron(rho * m, np.eye(3))
+
+
+def kg(element: Element, model: Model, sigma0: np.ndarray) -> np.ndarray:
+    """Geometrik rijitlik (30 x 30): Kg_e = Σ_g w_g Gᵀ Ŝ G det J, 4 noktalı Gauss (specs/68a-burkulma.md).
+
+    sigma0: (4, 6) Gauss noktası gerilmeleri (`stress_gauss` düzeni), Voigt [xx, yy, zz, xy, xz, yz] [MPa].
+    Düğüm a, b ve yön i, k için Kg[3a+i, 3b+k] = Σ_g w_g det J δ_ik (∇N_a · S_g ∇N_b).
+    """
+    s = np.asarray(sigma0, dtype=float)
+    if s.shape != (4, 6):
+        raise ModelError(f"Eleman {element.id}: tet10 kg için sigma0 (4, 6) Voigt olmalı (biçim {s.shape})")
+    if not np.all(np.isfinite(s)):
+        raise ModelError(f"Eleman {element.id}: tet10 kg için sigma0 sonlu olmalı")
+    X = _koordinatlar(element, model)
+    H = np.zeros((10, 10))  # ∫ ∇N_a · S ∇N_b dV
+    for L, w, (xx, yy, zz, xy, xz, yz) in zip(GAUSS_L, GAUSS_W, s, strict=True):
+        dN_dx, detJ = _nokta(element, X, L)
+        S = np.array([[xx, xy, xz], [xy, yy, yz], [xz, yz, zz]])
+        H += w * detJ * dN_dx @ S @ dN_dx.T
+    return np.kron(0.5 * (H + H.T), np.eye(3))
 
 
 def stress_gauss(element: Element, model: Model, u: np.ndarray) -> np.ndarray:

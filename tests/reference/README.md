@@ -38,3 +38,12 @@ etkin olmalı. Karşılaştırma, güvenlik için eklenen fazladan hızlı harek
   CAMotics için bağdaştırıcı yok.
 
 Harici araç yoksa ilgili testler atlanır (`skipif`); diğerleri her ortamda çalışır.
+
+## Programdan parçaya (`gcode_sim.py`, `test_gcode_parca.py`)
+
+Yukarıdaki denetimler programı CAM modeliyle karşılaştırır; model yanlışsa ikisi aynı kalır. `gcode_sim` programı
+(`rs274` ya da `RefMachine` hareketleriyle) ham malzemeden keser ve sonucu **parçanın kendi ölçüleriyle**
+karşılaştırır: dalma, kesilmemiş malzeme, malzemede hızlı hareket, bağlama / tutucu teması, kesici boy, yanlış `H`.
+Matkap ucu konidir (118°). `test_simulator_hatayi_yakalar` programa bilerek hata koyup yakalandığını sınar.
+`rs274` takım tablosunu `$HOME/.tool.mmap` dosyasında tutar; paralel koşularda her çağrıya ayrı `HOME` verilir.
+Sınamadığı şeyler: gerçek kontrol ünitesinin parametreleri, kesme kuvveti, titreşim, takım sapması.

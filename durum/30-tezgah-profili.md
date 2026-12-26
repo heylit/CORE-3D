@@ -56,3 +56,8 @@ SPEC dosyasının "Açık sorular" / "Varsayımlar" bölümüne bakınız.
   `post_lathe` = `check_lathe` + `write_lathe` + başlığın 3 satırından sonra iki yorum; `post()` torna profilinde
   CamError ("post_lathe kullanın"), `dialect_for` torna profilinde `FANUC_TORNA`.
 - Test durumu: 47 / 47 geçti (E3 #88 main'de).
+
+## GRBL takım boyu telafisi (2026-12-26)
+- `post(..., length_offsets=)` GRBL'de `plan()`'a geçer (`G43.1 Z<ΔL>`); diğer dillerde CamError kalır.
+- Açık: `length_offsets` verilmeden farklı boylu takımlarla yazılan GRBL programı henüz hata vermiyor. Hata eklenince
+  `tests/uctan_uca/test_h15_post.py` (GRBL) düşüyor; test değişikliği kullanıcı onayı bekliyor.

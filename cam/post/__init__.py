@@ -105,15 +105,24 @@ def post(
 ) -> str:
     """Denetim + plan + biçim. İş sıfırı kodu `setup.wcs.code` (yoksa G54); koordinat basamağı profilden.
 
+    `length_offsets` (yalnız GRBL, SPEC 14): her takım değişiminden sonra `G43.1 Z<ΔL>`.
     Önce bütün denetimler: ihlalde CamError, metin üretilmez."""
     if machine.kind == "lathe":
         raise CamError(f"Tezgâh profili '{machine.name}' torna profili; post_lathe kullanın")
-    if length_offsets is not None:
-        raise CamError("length_offsets (G43.1 takım boyu farkı) henüz desteklenmiyor (SPEC 14)")
+    if length_offsets is not None and machine.controller != "grbl":
+        raise CamError(f"{machine.controller}: length_offsets (G43.1 takım boyu) yalnız GRBL'de geçerli")
     check_machine(machine, ops, setup, program_no)
     d = replace(dialect_for(machine), decimals=machine.decimals)
     check_safe_z(machine, ops, setup, _guvenli_z(ops, d, safe_z, stock_top))
-    blocks = plan(ops, d, program_no, safe_z, stock_top, tool_change_z=machine.tool_change_z)
+    blocks = plan(
+        ops,
+        d,
+        program_no,
+        safe_z,
+        stock_top,
+        tool_change_z=machine.tool_change_z,
+        length_offsets=length_offsets,
+    )
     wcs = "G54" if setup is None else setup.wcs.code
     yorum = [Comment(f"POST {machine.name} {machine.controller.upper()}")]
     if not machine.verified:

@@ -18,96 +18,20 @@ concurrency:                 # aynı PR'a yeni push gelirse eski çalışmayı i
   cancel-in-progress: true
 
 jobs:
-  pytest:
-    runs-on: ubuntu-latest
-    timeout-minutes: 25      # takılan test runner'ı kilitlemesin (tüm suite ~8,5 dk, SPEC 19 @slow ~8 dk)
-    env:
-      VTK_DEFAULT_OPENGL_WINDOW: vtkOSOpenGLRenderWindow   # ekran yok: VTK doğrudan OSMesa ile çizer
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0     # belge kontrolü için PR tabanı gerekli
-      - name: Sadece belge mi değişti  # zorunlu pytest kontrolü belge PR'larında da raporlansın: koşup hemen yeşil biter
-        id: degisen
-        if: github.event_name == 'pull_request'
-        run: |
-          if git diff --quiet ${{ github.event.pull_request.base.sha }} ${{ github.event.pull_request.head.sha }} \
-               -- . ':(exclude)*.md' ':(exclude)docs/**' ':(exclude)specs/**'; then
-            echo "Yalnız belge değişti (**.md, docs/, specs/), testler atlanıyor."
-            echo "belge=1" >> "$GITHUB_OUTPUT"
-          fi
-      - uses: actions/setup-python@v5
-        if: steps.degisen.outputs.belge != '1'
-        with:
-          python-version: "3.12"   # tek sürüm = tek iş
-          cache: pip
-      - name: Görüntüleyici (pyvista) kur  # SPEC 15; ekransız çizim için OSMesa
-        if: steps.degisen.outputs.belge != '1'
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends libosmesa6
-          pip install -e ".[viz]"
-          python -c "import pyvista as pv; p = pv.Plotter(off_screen=True, window_size=(64, 48)); p.add_mesh(pv.Cube()); assert p.screenshot(return_img=True).shape == (48, 64, 3)"
-      - name: gmsh kur  # SPEC 12 ağ testleri atlanmasın; gmsh wheel'i bu sistem kütüphanelerini ister
-        if: steps.degisen.outputs.belge != '1'
-        run: sudo apt-get install -y --no-install-recommends libglu1-mesa libxcursor1 libxinerama1 libxft2
-      - if: steps.degisen.outputs.belge != '1'
-        run: pip install -e ".[dev,cad,web,mesh]"   # web: SPEC 24 Tezgah, mesh: gmsh (SPEC 12)
-      - name: CalculiX (ccx) kur  # FEM çapraz kontrolü (tests/reference/test_calculix.py) atlanmasın
-        if: steps.degisen.outputs.belge != '1'
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends calculix-ccx
-          command -v ccx
-      - name: LinuxCNC rs274 kur  # Ubuntu 24.04'te LinuxCNC paketi yok: Debian imajında, PATH'e sarmalayıcı
-        if: steps.degisen.outputs.belge != '1'
-        run: |
-          docker build -q -t rs274 - > /dev/null <<'DOCKERFILE'
-          FROM debian:trixie
-          RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends linuxcnc-uspace > /dev/null
-          DOCKERFILE
-          mkdir -p "$RUNNER_TEMP/bin"
-          # testler rs274'e /tmp altındaki dosya yollarını verir: /tmp ve çalışma dizini aynı yolla bağlanır
-          printf '%s\n' '#!/bin/sh' 'exec docker run --rm -i -v /tmp:/tmp -v "$PWD:$PWD" -w "$PWD" rs274 rs274 "$@"' > "$RUNNER_TEMP/bin/rs274"
-          chmod +x "$RUNNER_TEMP/bin/rs274"
-          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
-      - if: steps.degisen.outputs.belge != '1'
-        run: ruff check .
-      - if: steps.degisen.outputs.belge != '1'
-        run: ruff format --check .
-      - if: steps.degisen.outputs.belge != '1'
-        run: pytest -n auto -rs --uygulanmamis-hata   # -n auto: çekirdek başına işçi (xdist); -rs: atlananlar logda; NotImplementedError PR'da kırmızı (conftest.py)
-        # rs274 testleri (gcode/post crosscheck, uçtan uca H5) yukarıdaki sarmalayıcıyla burada koşar
-
-  pytest-windows:
+  kurulum-denemesi:   # GEÇİCİ: elle çalıştırma, PR'dan önce geri alınır
     runs-on: windows-latest
     timeout-minutes: 20
     env:
-      PYTHONUTF8: "1"
-    defaults:
-      run:
-        shell: bash
+      PYTHONUNBUFFERED: "1"
+      UV_PYTHON_PREFERENCE: only-managed   # kullanıcıdaki gibi: Python'u uv getirir
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0
-      - name: Sadece belge mi değişti
-        id: degisen
-        if: github.event_name == 'pull_request'
-        run: |
-          if git diff --quiet ${{ github.event.pull_request.base.sha }} ${{ github.event.pull_request.head.sha }} \
-               -- . ':(exclude)*.md' ':(exclude)docs/**' ':(exclude)specs/**'; then
-            echo "Yalnız belge değişti (**.md, docs/, specs/), testler atlanıyor."
-            echo "belge=1" >> "$GITHUB_OUTPUT"
-          fi
-      - uses: actions/setup-python@v5
-        if: steps.degisen.outputs.belge != '1'
+          fetch-depth: 3
+      - run: pip install uv
+      - run: python scripts/_windows_deneme.py
+      - uses: actions/upload-artifact@v4
+        if: always()
         with:
-          python-version: "3.14"   # kullanıcının makinesindeki sürüm (uv)
-          cache: pip
-      - uses: pyvista/setup-headless-display-action@v4   # Windows'ta ekransız VTK için Mesa
-        if: steps.degisen.outputs.belge != '1'
-      - if: steps.degisen.outputs.belge != '1'
-        run: pip install -e ".[dev,cad,viz,web,mesh]"
-      - if: steps.degisen.outputs.belge != '1'
-        run: pytest -n auto -rs --uygulanmamis-hata   # ccx ve rs274 Windows'ta yok: o testler atlanır, Linux işi koşar
+          name: deneme
+          path: deneme_cikti

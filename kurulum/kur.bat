@@ -63,6 +63,13 @@ if errorlevel 1 (
   set "KOD=2"
 )
 
+rem ---- 3c. ağ üretici (gmsh): Analiz ekranı bununla açılır; yoksa kurulum sürer
+"%UV%" pip install --python "%PY%" -e ".[mesh]" >> "%LOG%" 2>&1
+if errorlevel 1 (
+  call :yaz "kurulum: ağ üretici: gmsh yüklenemedi, Analiz ekranı kapalı — kurulum\kurulum.log'a bakın, sonra kur.bat'ı yeniden çalıştırın"
+  set "KOD=2"
+)
+
 rem ---- 4. ön yüz (tezgah\arayuz\dist)
 if exist "%KOK%\tezgah\arayuz\dist\index.html" (
   call :yaz "ön yüz: derlenmiş, adım atlandı"

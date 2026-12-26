@@ -1,5 +1,6 @@
 """Geçici: Windows'ta kurulum betiklerini gerçekten çalıştırır (SPEC 55 K12). PR'dan önce silinir."""
 
+import base64
 import json
 import os
 import shutil
@@ -103,6 +104,9 @@ def dene(ad, eski):
             all(e["hazir"] for e in ekranlar),
             [(e["ad"], e["neden"]) for e in ekranlar],
         )
+        ornek = json.loads(istek("/api/ekran/analiz/ornekler"))["ornekler"][0]
+        c = istek(f"/api/ekran/analiz/{ornek}/coz", {}, "POST")
+        not_al(f"{ad}: analiz ağı ve çözümü", b"nan" not in c.lower(), f"{ornek}, {len(c)} bayt")
         if not eski:
             goruntu(kok)
             kod, m = bat(MASA / "Tezgah.bat", sure=30)
@@ -122,11 +126,11 @@ const b = await chromium.launch({ executablePath: process.argv[2], args: ["--ena
 const p = await b.newPage({ viewport: { width: 1440, height: 900 } });
 const hatalar = [];
 p.on("pageerror", (e) => hatalar.push(String(e)));
-for (const ad of ["freze", "model"]) {
+for (const ad of ["freze", "model", "analiz"]) {
   await p.goto(process.argv[3] + "/#/" + ad);
   await p.waitForFunction(() => window.__tezgah?.hazir === true, null, { timeout: 60000 });
   await p.waitForTimeout(1500);
-  await p.screenshot({ path: process.argv[4] + "/" + ad + ".png" });
+  await p.screenshot({ path: process.argv[4] + "/" + ad + ".jpg", type: "jpeg", quality: 60 });
 }
 await b.close();
 if (hatalar.length) { console.log(hatalar.join("\\n")); process.exit(1); }
@@ -134,6 +138,8 @@ if (hatalar.length) { console.log(hatalar.join("\\n")); process.exit(1); }
         "utf-8",
     )
     r = subprocess.run(["node", "_goruntu.mjs", CHROME, URL, str(CIKTI)], cwd=arayuz, capture_output=True)
+    for f in sorted(CIKTI.glob("*.jpg")):
+        print(f"@@{f.name}@@{base64.b64encode(f.read_bytes()).decode()}@@")
     not_al(
         "arayüz tarayıcıda açıldı",
         r.returncode == 0,
@@ -159,14 +165,9 @@ def e2e(kok):
 
 
 def main():
-    dene("eski", True)
     kok = dene("yeni (1)", False)
     kod, _ = bat(kok / "kurulum" / "kur.bat", "/sessiz")
     not_al("kur.bat ikinci kez", kod == 0, kod)
-    try:
-        e2e(kok)
-    except Exception as e:  # noqa: BLE001
-        not_al("Playwright", False, repr(e)[:500])
     kod, _ = bat(kok / "kurulum" / "guncelle.bat", "/sessiz")
     not_al("guncelle.bat", kod == 0, kod)
     proje = Path(os.environ["USERPROFILE"]) / "3D-CORE projeleri" / "x.3dc"

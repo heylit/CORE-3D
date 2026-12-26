@@ -1,6 +1,8 @@
 """
 A3 — freze ekranı (SPEC 24'ün ilk ekranı). Uçları SPEC 24'ün `/api/isler`, `/api/is/{ad}/...` uçlarıdır;
-onlar kabuğun iş deposu uçları olarak kalır (`tezgah/depo.py`), bu yüzden ekranın kendi `router`'ı yoktur.
+onlar kabuğun iş deposu uçları olarak kalır (`tezgah/depo.py`). Ekranın kendi ucu (/api/ekran/freze):
+    GET /isler → {"sema", "isler": [{"ad", "ornek"}]}; "ornek" = işin "isler" bölümündeki sırası, dinamik
+                 işte null (parametreleri değiştirilemez: iş başka bir ekranın çıktısıdır).
 
 Bölüm "isler": örnek işlerin işlem başına parametreleri. Dinamik işler (is_kaydet) çekirdek çıktısıdır,
 proje dosyasına girmez.
@@ -10,8 +12,28 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
-from tezgah import SEMA, depo
+from fastapi import APIRouter
+
+from tezgah import SEMA, depo, kopru
 from tezgah.ekranlar import Ekran
+
+router = APIRouter()
+
+
+@router.get("/isler")
+def isler() -> dict:
+    """Freze ekranında açılabilen işler; başka ekranların işleri (ör. torna) listeye girmez."""
+    sira = {ad: i for i, ad in enumerate(depo.ornek_parametreleri())}
+    L = []
+    for ad in depo.adlar():
+        if not depo.var_mi(ad):
+            continue
+        tanim = depo.al(ad)
+        if isinstance(tanim, kopru.IsTanimi):
+            # Aynı adlı dinamik iş örneğin yerine geçer: o zaman parametresi değiştirilemez.
+            ornek = sira.get(ad) if ad in sira and tanim is depo.al_ornek(ad) else None
+            L.append({"ad": ad, "ornek": ornek})
+    return {"sema": SEMA, "isler": L}
 
 
 def disa_aktar() -> dict:
@@ -46,6 +68,7 @@ EKRAN = Ekran(
     baslik="Freze",
     sira=10,
     tus="1",
+    router=router,
     sifirla=depo.ornekleri_sifirla,
     bolum="isler",
     disa_aktar=disa_aktar,

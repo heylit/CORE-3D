@@ -22,6 +22,7 @@ from cam.post import HAAS, SINUMERIK, Arc, format, format_sinumerik, plan, post,
 from tests.cam.post31_ortak import HEI_M, TOL, altin, ornek
 from tests.cam.post_ortak import G1, G2, G3, ortala, takim
 from tests.cam.test_gcode_roundtrip import SEED, as_written, assert_paths_close, random_path, safe_z_of
+from tests.cam.yarim_yay import yarim_yol
 
 
 def _alan_var() -> None:
@@ -71,7 +72,7 @@ def test_plan_end_model_bitisi(seed):
 def test_plan_end_dilden_bagimsiz(dialect):
     _alan_var()
     tp, _ = random_path(SEED)
-    ref = _arc_bloklari(tp, FANUC)
+    ref = _arc_bloklari(yarim_yol(tp) if dialect is GRBL else tp, FANUC)  # GRBL: tam daire iki yarım yay
     got = _arc_bloklari(tp, dialect)
     assert [b.end for b in got] == [b.end for b in ref]
 

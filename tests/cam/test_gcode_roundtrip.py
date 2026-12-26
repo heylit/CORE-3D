@@ -20,6 +20,7 @@ import pytest
 
 from cam.gcode import FANUC, GRBL, read, write
 from cam.model import Move, MoveType, Tool, ToolKind, Toolpath
+from tests.cam.yarim_yay import yarim_yol
 
 G0, G1, G2, G3 = MoveType.RAPID, MoveType.LINEAR, MoveType.ARC_CW, MoveType.ARC_CCW
 ARCS = (G2, G3)
@@ -181,7 +182,8 @@ def test_random_roundtrip(dialect):
     assert g.tool == tp.tool
     assert g.rpm == 12_000  # devir tam
     assert g.name == "T1-1"  # Ek A: yol adı T<n>-<k>
-    assert_paths_close(g, as_written(tp, z_s))
+    exp = as_written(tp, z_s)
+    assert_paths_close(g, yarim_yol(exp) if dialect is GRBL else exp)
 
 
 @pytest.mark.parametrize("seed", [1, 2, 3])
@@ -192,7 +194,7 @@ def test_random_roundtrip_other_seeds(seed):
     got = read(write([tp], GRBL, safe_z=z_s), {1: tp.tool}, GRBL)
     assert len(got) == 1
     got[0].validate()
-    assert_paths_close(got[0], as_written(tp, z_s))
+    assert_paths_close(got[0], yarim_yol(as_written(tp, z_s)))
 
 
 @pytest.mark.parametrize("dialect", [GRBL, FANUC], ids=["GRBL", "FANUC"])

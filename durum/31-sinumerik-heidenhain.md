@@ -36,3 +36,7 @@ Kod yazıldı. Tüm testler yeşilse push; CI (pytest + kapı) yeşilse birleşt
 
 ## Açık sorular
 Yok.
+
+## Heidenhain Q339 (2026-12-26)
+- `CYCL DEF 247 DATUM SETTING ~` satırını numarasız `  Q339=+<n>` devam satırı izler; okuyucu tek satırlı eski yazımı
+  CamError ile reddeder. Bağımsız araçla doğrulanamadı (serbest Klartext yorumlayıcısı yok), tezgâhta bakılmalı.

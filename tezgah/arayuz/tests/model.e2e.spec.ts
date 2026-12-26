@@ -326,12 +326,22 @@ test.describe("Model ekranı uçtan uca @slow", () => {
     expect(govde.equals(dogrudan)).toBe(true);
     await expect.poll(() => kanca(page, (k) => k.agBayt())).toBe(govde.byteLength);
 
-    // K12: Ctrl Z / Ctrl Shift Z şeritte konum değiştirir
+    // K12 + SPEC 37 Karar 1: Ctrl Z projedeki son değişikliği (parametreyi) geri alır, Ctrl Shift Z yineler;
+    // geçmiş şeridinin konumu n'de kalır (kullanıcı kararı, 2026-12-26).
+    const hacimSapmasi = (g: number) => async () =>
+      Math.abs(((await kanca(page, (k) => k.hacim())) ?? 0) - g * H * D);
     await page.locator("body").click({ position: { x: 1, y: 1 } });
     await page.keyboard.press("Control+z");
-    await expect.poll(() => kanca(page, (k) => k.gecmisK())).toBe(n - 1);
+    await expect(girdi).toHaveValue("40");
+    await expect.poll(hacimSapmasi(40)).toBeLessThanOrEqual(40 * H * D * 1e-6);
+    expect((await (await request.get(`${ON}/`)).json()).parametreler.genislik).toBe("40");
+    expect(await kanca(page, (k) => k.adimSayisi())).toBe(n);
+    expect(await kanca(page, (k) => k.gecmisK())).toBe(n);
     await page.keyboard.press("Control+Shift+z");
-    await expect.poll(() => kanca(page, (k) => k.gecmisK())).toBe(n);
+    await expect(girdi).toHaveValue("50");
+    await expect.poll(hacimSapmasi(50)).toBeLessThanOrEqual(50 * H * D * 1e-6);
+    expect((await (await request.get(`${ON}/`)).json()).parametreler.genislik).toBe("50");
+    expect(await kanca(page, (k) => k.gecmisK())).toBe(n);
 
     for (const genislik of [400, 1440]) {
       await page.setViewportSize({ width: genislik, height: 900 });

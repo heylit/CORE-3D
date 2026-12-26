@@ -37,7 +37,8 @@ GOLDEN = """\
 0 BEGIN PGM 1 MM
 1 ; POST ORNEK-HEIDENHAIN-DIK HEIDENHAIN
 2 ; DOGRULANMAMIS PROFIL - ILK PARCADA KURU CALISTIRIN
-3 CYCL DEF 247 DATUM SETTING ~ Q339=+1
+3 CYCL DEF 247 DATUM SETTING ~
+  Q339=+1
 4 TOOL CALL 1 Z S10000
 5 L X+0 Y+0 Z+5 R0 FMAX M3
 6 L Z-1 R0 F100
@@ -54,13 +55,20 @@ _NO = re.compile(r"^(\d+) (.*)$")
 
 
 def icerik(text: str) -> list[str]:
-    """Blok numaraları 0'dan ardışık olmalı; numarasız satır içerikleri."""
+    """Blok numaraları 0'dan ardışık olmalı; numarasız satır içerikleri. `~` ile biten satırdan sonraki
+    devam satırı numarasızdır ve olduğu gibi listeye girer."""
     out = []
-    for i, ln in enumerate(satirlar(text)):
+    i = 0
+    for ln in satirlar(text):
+        if out and out[-1].endswith("~"):
+            assert not _NO.match(ln), ln
+            out.append(ln)
+            continue
         m = _NO.match(ln)
         assert m, ln
         assert int(m.group(1)) == i, ln
         out.append(m.group(2))
+        i += 1
     return out
 
 
@@ -115,7 +123,7 @@ def test_program_adi():
     out = post([altin_yol(takim(1))], altin(HEI_M), KURULUM, safe_z=5.0, program_no=42)
     ls = satirlar(out)
     assert ls[0] == "0 BEGIN PGM 42 MM"
-    assert ls[-1] == f"{len(ls) - 1} END PGM 42 MM"
+    assert ls[-1] == f"{len(icerik(out)) - 2} END PGM 42 MM"  # 0 tabanlı; 247'nin devam satırı numarasız
 
 
 # ---------------------------------------------------------------- K3: helis
@@ -339,7 +347,7 @@ def test_length_offsets_hata():
 def test_K8_preset_G55():
     out = post([altin_yol(takim(1))], altin(HEI_M), kurulum((0.0, 0.0, -200.0), "G55"), safe_z=5.0)
     ic = icerik(out)
-    assert "CYCL DEF 247 DATUM SETTING ~ Q339=+2" in ic
+    assert ic[ic.index("CYCL DEF 247 DATUM SETTING ~") + 1].strip() == "Q339=+2"
     assert not any("Q339=+1" in s for s in ic)
 
 
@@ -376,10 +384,12 @@ HATALI = {
     "CT": _degis("8 L Y+10 R0\n", "8 CT X+0 Y+10 R0\n"),
     "FN": _degis("8 L Y+10 R0\n", "8 FN 0: Q1 = +5\n"),
     "Q parametresi": _degis("7 L X+10 R0 F300", "7 L X+Q1 R0 F300"),
-    "baska cevrim": _degis("3 CYCL DEF 247 DATUM SETTING ~ Q339=+1", "3 CYCL DEF 200 DRILLING"),
+    "baska cevrim": _degis("3 CYCL DEF 247 DATUM SETTING ~\n  Q339=+1", "3 CYCL DEF 200 DRILLING"),
+    "247 tek satir": _degis("SETTING ~\n  Q339=+1", "SETTING ~ Q339=+1"),
     "END PGM yok": _degis("13 END PGM 1 MM\n", ""),
     "blok 0'dan baslamiyor": "\n".join(
-        f"{int(s.split(' ', 1)[0]) + 1} {s.split(' ', 1)[1]}" for s in satirlar(GOLDEN)
+        f"{int(s.split(' ', 1)[0]) + 1} {s.split(' ', 1)[1]}" if s[0].isdigit() else s
+        for s in satirlar(GOLDEN)
     )
     + "\n",
 }

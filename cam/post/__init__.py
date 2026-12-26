@@ -100,6 +100,18 @@ def dialect_for(machine: MachineProfile) -> Dialect | LatheDialect:
     return d
 
 
+def _ayni_boy(ops: list[Toolpath | DrillOp], machine: MachineProfile) -> None:
+    """Ofsetsiz GRBL programında ölçü boyları (gauge_length) farklıysa CamError: ikinci takım
+    ΔL kadar yanlış Z'de keserdi. Boyu bilinmeyen takım, boyu bilinenle aynı sayılmaz."""
+    boylar = {op.tool.id: op.tool.gauge_length for op in ops}
+    if len({None if L is None else round(L, machine.decimals) for L in boylar.values()}) > 1:
+        liste = ", ".join(f"T{n}: {'bilinmiyor' if L is None else f'{L:g}'}" for n, L in boylar.items())
+        raise CamError(
+            f"Tezgâh profili '{machine.name}': takımların boyu farklı ({liste}); "
+            "GRBL'de length_offsets (G43.1) verin"
+        )
+
+
 def post(
     ops: list[Toolpath | DrillOp],
     machine: MachineProfile,
@@ -111,15 +123,27 @@ def post(
 ) -> str:
     """Denetim + plan + biçim. İş sıfırı kodu `setup.wcs.code` (yoksa G54); koordinat basamağı profilden.
 
+    `length_offsets` (yalnız GRBL, SPEC 14): her takım değişiminden sonra `G43.1 Z<ΔL>`. GRBL'de takım boyu
+    tablosu olmadığından, verilmezse bütün takımların ölçü boyu aynı olmalıdır.
     Önce bütün denetimler: ihlalde CamError, metin üretilmez."""
     if machine.kind == "lathe":
         raise CamError(f"Tezgâh profili '{machine.name}' torna profili; post_lathe kullanın")
-    if length_offsets is not None:
-        raise CamError("length_offsets (G43.1 takım boyu farkı) henüz desteklenmiyor (SPEC 14)")
+    if length_offsets is not None and machine.controller != "grbl":
+        raise CamError(f"{machine.controller}: length_offsets (G43.1 takım boyu) yalnız GRBL'de geçerli")
     check_machine(machine, ops, setup, program_no)
+    if machine.controller == "grbl" and length_offsets is None:
+        _ayni_boy(ops, machine)
     d = replace(dialect_for(machine), decimals=machine.decimals)
     check_safe_z(machine, ops, setup, _guvenli_z(ops, d, safe_z, stock_top))
-    blocks = plan(ops, d, program_no, safe_z, stock_top, tool_change_z=machine.tool_change_z)
+    blocks = plan(
+        ops,
+        d,
+        program_no,
+        safe_z,
+        stock_top,
+        tool_change_z=machine.tool_change_z,
+        length_offsets=length_offsets,
+    )
     wcs = "G54" if setup is None else setup.wcs.code
     yorum = [Comment(f"POST {machine.name} {machine.controller.upper()}")]
     if not machine.verified:

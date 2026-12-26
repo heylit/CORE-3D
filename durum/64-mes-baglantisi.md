@@ -12,6 +12,10 @@ CI yeşilse birleştirme. SPEC 58 birleşince `sure` / `maliyet` uçlarının ba
 | 2026-10-18 | 48 | 0 | testler ayrı oturumda (`2087edf` + düzeltme `65e6eac`, cherry-pick); kod commit'i testlere dokunmadı |
 
 ## Son oturum
+**2026-12-26 — Heidenhain blok numarası**
+- PR 167 `CYCL DEF 247`'yi `~` ile iki satıra böldü; MES satırı eklenince yapılan yeniden numaralama satırları saydığı için
+  8 test düşüyordu. Artık yalnız numaralı bloklar sayılır.
+
 **2026-12-26 — SPEC 63 ile uyum**
 - `hazirla` delik işlemlerini `dnc.denetle`'ye vermiyordu; SPEC 63 (PR 130) birleşince Ö2 her delikli işi
   reddediyordu (16 test). Şimdi delik işlemi `to_toolpath` açılımıyla, profilin lehçesinde verilir.

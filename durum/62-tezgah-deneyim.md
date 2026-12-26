@@ -12,8 +12,11 @@ Dal: `claude/spec-15-goruntuleyici-d318ku` (oturumun verdiği dal adı) · Oturu
 - **Kabuk kancası:** `Ctrl+K` → palet; Tezgah thread'inin ayrı PR'ı.
 
 ## Sıradaki adım
-İskelet 2026-12-26'da tutamaklarla genişletildi (dal `claude/project-thread-oymlhy`, PR 165 üstünde). Testleri
-ayrı oturum yazar, kod ayrı commit'te gelir.
+İkinci aşama a kodu yazıldı: Model ekranında ölçü tutamakları, canlı katı ve fark paneli
+(`src/ekranlar/model_surukle.ts`). Bağımsız testler ayrı oturumdan (9740fd7, cherry-pick). Kalan: 72 süresi, 58 maliyeti, işlem
+renkleri sahnede, cep / pah / kanal
+komutlarının adımları, paletin `/uygula` ucuna bağlanması (`komut.ts` kabuğa bağlı değil; Ctrl+K kabuğun kendi paleti).
+Bilinen: `kabuk.e2e.spec.ts` içindeki 3 palet testi bu koddan önce de düşüyordu (PR 165 dalı).
 
 ## İkinci aşama a arayüz notları
 - Plan ekranda `examples/takim_kutuphanesi.json` + `AlMg3`, stok = parça kutusu + 1 mm (XY ve üst, alt 0).
@@ -25,6 +28,8 @@ ayrı oturum yazar, kod ayrı commit'te gelir.
   plan_isabet, plan_kacirma}, `temizle()`. `olcu_degistir(model, adim, olcu, deger)` saf yardımcı.
 - `/surukle` önizlemedir; bırakınca ön yüz `/api/ekran/model/` PUT eder. `/uygula` modeli değiştirir, SPEC 37
   ara katmanı geri al kaydını tutar.
+- Bulgu (SPEC 26, bu PR'da düzeltilmedi): `modelleme.ekstruzyon` kes + "geri" düzlem normalini çevirirken xdir'i sabit
+  tuttuğu için bakışık olmayan bölge y'de aynalanıp yanlış yerden kesiliyor.
 - Karar 5 (parametreye bağlı ölçü) `tezgah/tutamak.py`'dedir: `tutamaklar(model, k)` ve `surukle(...)`. SPEC metnindeki
   uçlara iki ek: `GET /tutamaklar` ve `POST /surukle/ag` (canlı katı); `/surukle` yanıtı `model`, `degisen`,
   `plan_hata` da taşır. SPEC metni değişmedi.
@@ -36,6 +41,7 @@ ayrı oturum yazar, kod ayrı commit'te gelir.
 |---|---|---|---|
 | 2026-10-18 | — | — | İskelet: metin + arayüz (NotImplementedError) |
 | 2026-10-18 | 104 py + 10 vitest | 0 | Birinci aşama kodu; testler 21a2461 (ayrı oturum, cherry-pick 41f2cb2) |
+| 2026-12-26 | 148 py + 30 vitest + 13 Playwright | 0 | Aşama 2a kodu; testler ayrı oturumda (9740fd7) |
 
 ## Arayüz notları (iskeletin sabitledikleri, testler bunlara dayanır)
 - `cozumle` yerleşimsiz adım verir (K1); yerleşim ayrı `yerlestir(adim, secim, model) -> list[dict]` ile

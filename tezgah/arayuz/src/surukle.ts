@@ -45,37 +45,70 @@ export interface Geciktirilmis<A> {
 }
 
 export function geciktir<A>(
-  _f: (a: A) => void,
-  _ms: number = GECIKME_MS,
-  _z: Zamanlayici = PENCERE_ZAMANLAYICI,
+  f: (a: A) => void,
+  ms: number = GECIKME_MS,
+  z: Zamanlayici = PENCERE_ZAMANLAYICI,
 ): Geciktirilmis<A> {
-  throw new Error("SPEC 62: geciktir uygulanmadı");
+  let kimlik: number | null = null;
+  let son: { a: A } | null = null;
+  const calistir = () => {
+    if (kimlik !== null) z.sil(kimlik);
+    kimlik = null;
+    const s = son;
+    son = null;
+    if (s) f(s.a);
+  };
+  return {
+    cagir(a: A) {
+      if (kimlik !== null) z.sil(kimlik);
+      son = { a };
+      kimlik = z.kur(calistir, ms);
+    },
+    hemen: calistir,
+    iptal() {
+      if (kimlik !== null) z.sil(kimlik);
+      kimlik = null;
+      son = null;
+    },
+    get bekliyor() {
+      return son !== null;
+    },
+  };
 }
 
 /** Sıra sayacı: `yeni()` artan sıra numarası verir; `gecerli(s)` s en son verilen numara mı. */
 export class SiraSayaci {
+  private son = 0;
   yeni(): number {
-    throw new Error("SPEC 62: SiraSayaci uygulanmadı");
+    return ++this.son;
   }
-  gecerli(_s: number): boolean {
-    throw new Error("SPEC 62: SiraSayaci uygulanmadı");
+  gecerli(s: number): boolean {
+    return this.son > 0 && s === this.son;
   }
 }
 
 /** Sürükleme adımı [mm] (Karar 5): Shift 0.1, Ctrl 1, yoksa 0.5. İkisi birden basılıysa Shift geçerlidir. */
-export function surukleAdimi(_tuslar: { shift: boolean; ctrl: boolean }): number {
-  throw new Error("SPEC 62: surukleAdimi uygulanmadı");
+export function surukleAdimi(tuslar: { shift: boolean; ctrl: boolean }): number {
+  return tuslar.shift ? 0.1 : tuslar.ctrl ? 1 : 0.5;
 }
 
 /** Değeri adımın en yakın katına yuvarlar; sonuç en az bir adımdır ve kayan nokta kuyruğu taşımaz (0.3, 0.30000000000000004 değil). */
-export function adimla(_deger: number, _adim: number): number {
-  throw new Error("SPEC 62: adimla uygulanmadı");
+export function adimla(deger: number, adim: number): number {
+  if (!Number.isFinite(deger) || !(adim > 0)) throw new RangeError(`Yuvarlanamayan ölçü: ${deger} / ${adim}`);
+  return Number((Math.max(1, Math.round(deger / adim)) * adim).toFixed(6));
 }
 
 /**
  * Fare ışınına (o + t·d) en yakın eksen noktasının (taban + s·yon) s değeri [mm]. `yon` birim, `d` herhangi boyda.
  * Işın eksene paralelse (sin açı < 1e-3) null: o bakışta ölçü sürüklenemez.
  */
-export function eksenKonumu(_o: V3, _d: V3, _taban: V3, _yon: V3): number | null {
-  throw new Error("SPEC 62: eksenKonumu uygulanmadı");
+export function eksenKonumu(o: V3, d: V3, taban: V3, yon: V3): number | null {
+  const nokta = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const boy = Math.hypot(...d);
+  const e: V3 = [d[0] / boy, d[1] / boy, d[2] / boy];
+  const w: V3 = [o[0] - taban[0], o[1] - taban[1], o[2] - taban[2]];
+  const b = nokta(yon, e);
+  const payda = 1 - b * b; // sin²
+  if (!(payda >= 1e-6)) return null;
+  return (nokta(yon, w) - b * nokta(e, w)) / payda;
 }

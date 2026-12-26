@@ -1,8 +1,9 @@
 """
 SPEC 62 §4 — artımlı yeniden hesap: önbellekli `modelleme.insa` + `cam.plan` freze planı.
 
-Katı önbelleği: k. adımdan sonraki kurulum durumu (parça, eskizler, rapor). Anahtar = parametrelerin ve ilk
-k adımın kanonik JSON'unun SHA-256 özeti. Ölçü değişince önbellekteki en uzun ön ekten kurulum sürer.
+Katı önbelleği: k. adımdan sonraki kurulum durumu (parça, eskizler, rapor). Anahtar = ilk k adımın ve o
+adımlarda adı geçen parametre değerlerinin kanonik JSON'unun SHA-256 özeti; ilgisiz parametre değişince önceki
+adımlar önbellekten gelir. Ölçü değişince önbellekteki en uzun ön ekten kurulum sürer.
 Plan önbelleği: anahtar = tanınan özelliklerin (SPEC 27 `recognize`) kanonik özeti + stok + kütüphane +
 malzeme + seçenekler; özellikler aynıysa plan yeniden kurulmaz. Sıra ve takım değişimi birleştirmesi
 plan_mill_features içindedir, her plan kurulumunda baştan yapılır.
@@ -14,36 +15,162 @@ ya da katı yoksa GeometryError; başarısız adımın durumu önbelleğe girmez
 
 from __future__ import annotations
 
+import copy
+import dataclasses
+import hashlib
+import json
+import math
+import re
+import unicodedata
+from collections import OrderedDict
+
+import numpy as np
+
+from cam.features import recognize
 from cam.model import Stock, ToolLibrary
-from cam.plan import MillPlan
-from geometry.part import Part
-from tezgah.modelleme import Rapor
+from cam.plan import DEFAULT_OPTIONS, MillOptions, MillPlan, plan_mill, plan_mill_features
+from geometry.part import GeometryError, Part
+from sketch.model import Sketch, SketchError
+from tezgah.modelleme import ADIMLAR, HATALAR, AdimRaporu, Rapor, _Kurulum
+
+AD = re.compile(r"[^\W\d]\w*")
+
+
+def _ozet(nesne) -> str:
+    metin = json.dumps(nesne, sort_keys=True, separators=(",", ":"), default=repr)
+    return hashlib.sha256(metin.encode()).hexdigest()
+
+
+def _kanonik(x):
+    """Dataclass, dizi ve sayıların kayıpsız JSON karşılığı (numpy repr'i basamak keser, kullanılmaz)."""
+    if dataclasses.is_dataclass(x) and not isinstance(x, type):
+        return [type(x).__name__, [_kanonik(getattr(x, f.name)) for f in dataclasses.fields(x)]]
+    if isinstance(x, np.ndarray | np.generic):
+        return x.tolist()
+    if isinstance(x, dict):
+        return {str(k): _kanonik(v) for k, v in x.items()}
+    if isinstance(x, list | tuple):
+        return [_kanonik(v) for v in x]
+    return x
+
+
+def _adim_anahtarlari(adimlar: list[dict], P: dict[str, float]) -> list[str]:
+    """[ilk 0, 1, …, n adımın özeti]; her adım, metninde adı geçen parametrelerin değerleriyle özetlenir."""
+    anahtar = [_ozet([])]
+    for adim in adimlar:
+        metin = json.dumps(adim, sort_keys=True, ensure_ascii=False, default=repr)
+        adlar = set(AD.findall(metin)) | set(AD.findall(unicodedata.normalize("NFKC", metin)))
+        anahtar.append(_ozet([anahtar[-1], adim, {ad: P[ad] for ad in adlar & set(P)}]))
+    return anahtar
+
+
+class _Durum:
+    """k adımdan sonraki kurulum durumunun anlık görüntüsü."""
+
+    def __init__(self, kur: _Kurulum) -> None:
+        self.parca = kur.parca
+        self.eskizler = dict(kur.eskizler)
+        self.adimlar = list(kur.rapor.adimlar)
+        self.kontroller = list(kur.rapor.kontroller)
+        self.kesimler = list(kur.rapor.kesimler)
+
+    def yukle(self, kur: _Kurulum) -> None:
+        kur.parca = self.parca
+        kur.eskizler = dict(self.eskizler)
+        kur.rapor = Rapor(list(self.adimlar), list(self.kontroller), list(self.kesimler))
 
 
 class Onbellek:
     """En son kullanılan `boyut` katı durumu ve `boyut` planı tutar (LRU)."""
 
     def __init__(self, boyut: int = 64) -> None:
-        raise NotImplementedError("SPEC 62: Onbellek")
+        if isinstance(boyut, bool) or not isinstance(boyut, int) or boyut < 1:
+            raise GeometryError(f"Önbellek boyu pozitif tamsayı olmalı ({boyut!r})")
+        self.boyut = boyut
+        self._adim: OrderedDict[str, _Durum] = OrderedDict()
+        self._plan: OrderedDict[str, MillPlan] = OrderedDict()
+        self._sayac = dict.fromkeys(("adim_isabet", "adim_kacirma", "plan_isabet", "plan_kacirma"), 0)
+
+    @staticmethod
+    def _koy(d: OrderedDict, anahtar: str, deger, boyut: int) -> None:
+        d[anahtar] = deger
+        d.move_to_end(anahtar)
+        while len(d) > boyut:
+            d.popitem(last=False)
 
     def insa(self, model: dict) -> tuple[Part | None, Rapor]:
         """Önbellekli `modelleme.insa(model)`; parça ve rapor önbelleksiz kurulumla aynı."""
-        raise NotImplementedError("SPEC 62: Onbellek.insa")
+        kur = self._kur(model)
+        return kur.parca, kur.rapor
+
+    def eskizler(self, model: dict) -> dict[str, Sketch]:
+        """Kurulan eskizler (çözülmüş, düzlemi yerinde), adım kimliğiyle."""
+        return dict(self._kur(model).eskizler)
+
+    def _kur(self, model: dict) -> _Kurulum:
+        kur = _Kurulum(model)
+        adimlar = model.get("adimlar", [])
+        anahtar = _adim_anahtarlari(adimlar, kur.P)
+        k0 = 0
+        for k in range(len(adimlar), 0, -1):
+            if anahtar[k] in self._adim:
+                self._adim.move_to_end(anahtar[k])
+                self._adim[anahtar[k]].yukle(kur)
+                k0 = k
+                break
+        self._sayac["adim_isabet"] += k0
+        for k in range(k0, len(adimlar)):
+            adim = adimlar[k]
+            ar = AdimRaporu(kimlik=str(adim.get("kimlik", "")), tur=str(adim.get("tur", "")))
+            kur.rapor.adimlar.append(ar)
+            self._sayac["adim_kacirma"] += 1
+            try:
+                if ar.tur not in ADIMLAR:
+                    raise SketchError(f"Bilinmeyen adım türü: {ar.tur!r}")
+                ADIMLAR[ar.tur](kur, adim, ar)
+            except HATALAR as e:
+                ar.hata = str(e) or type(e).__name__
+                if isinstance(e, SketchError):
+                    ar.celiski = tuple(e.constraints)
+                break
+            self._koy(self._adim, anahtar[k + 1], _Durum(kur), self.boyut)
+        return kur
 
     def insa_ve_planla(
         self, model: dict, stok: Stock, kutuphane: ToolLibrary, malzeme: str, **kw
     ) -> tuple[Part, MillPlan, Rapor]:
         """Önbellekli insa + plan_mill(part, stok, kutuphane, malzeme, **kw)."""
-        raise NotImplementedError("SPEC 62: Onbellek.insa_ve_planla")
+        parca, rapor = self.insa(model)
+        if rapor.hata is not None:
+            raise GeometryError(f"Model kurulamadı: adım {rapor.hata.kimlik!r}: {rapor.hata.hata}")
+        if parca is None:
+            raise GeometryError("Model katı üretmedi")
+        o = kw.get("options", DEFAULT_OPTIONS)
+        if not isinstance(o, MillOptions):
+            return parca, plan_mill(parca, stok, kutuphane, malzeme, **kw), rapor  # hatayı plan_mill söyler
+        ozellik = recognize(parca, stok, tol=o.tol, hole_d_max=o.hole_d_max)
+        z_alt = float(parca.bbox[0][2])
+        anahtar = _ozet(_kanonik([ozellik, z_alt, stok, kutuphane, malzeme, kw]))
+        plan = self._plan.get(anahtar)
+        if plan is None:
+            self._sayac["plan_kacirma"] += 1
+            plan = plan_mill_features(ozellik, z_alt, stok, kutuphane, malzeme, **kw)
+        else:
+            self._sayac["plan_isabet"] += 1
+        self._koy(self._plan, anahtar, plan, self.boyut)
+        return parca, plan, rapor
 
     def istatistik(self) -> dict:
         """{"adim_isabet", "adim_kacirma", "plan_isabet", "plan_kacirma"}: önbellekten gelen / kurulan adım
         ve plan sayıları (oluşturulduğundan ya da temizle()'den beri)."""
-        raise NotImplementedError("SPEC 62: Onbellek.istatistik")
+        return dict(self._sayac)
 
     def temizle(self) -> None:
         """Önbelleği ve sayaçları boşaltır."""
-        raise NotImplementedError("SPEC 62: Onbellek.temizle")
+        self._adim.clear()
+        self._plan.clear()
+        for k in self._sayac:
+            self._sayac[k] = 0
 
 
 def olcu_degistir(model: dict, adim: str, olcu: str, deger: float | str) -> dict:
@@ -53,4 +180,26 @@ def olcu_degistir(model: dict, adim: str, olcu: str, deger: float | str) -> dict
     "olculer/<kısıt sırası>". Bilinmeyen adım, adımda olmayan ölçü yolu, bool / sonlu olmayan sayı ya da boş
     ifade → GeometryError; girdi modeli değişmez.
     """
-    raise NotImplementedError("SPEC 62: olcu_degistir")
+    if isinstance(deger, bool) or not isinstance(deger, int | float | str):
+        raise GeometryError(f"Ölçü değeri sayı ya da ifade olmalı ({deger!r})")
+    if isinstance(deger, str) and not deger.strip():
+        raise GeometryError("Ölçü ifadesi boş")
+    if not isinstance(deger, str) and not math.isfinite(deger):
+        raise GeometryError(f"Ölçü değeri sonlu olmalı ({deger!r})")
+    yeni = copy.deepcopy(model)
+    hedef = next((a for a in yeni.get("adimlar", []) if a.get("kimlik") == adim), None)
+    if hedef is None:
+        raise GeometryError(f"Bilinmeyen adım: {adim!r}")
+    if olcu.startswith("olculer/"):
+        sira = olcu.removeprefix("olculer/")
+        kisitlar = hedef.get("eskiz", {}).get("constraints", []) if hedef.get("tur") == "eskiz" else []
+        if not (
+            sira.isdigit() and int(sira) < len(kisitlar) and kisitlar[int(sira)].get("value") is not None
+        ):
+            raise GeometryError(f"Adım {adim!r}: {olcu!r} ölçüsü yok")
+        hedef.setdefault("olculer", {})[str(int(sira))] = deger
+    else:
+        if olcu not in hedef or olcu in ("kimlik", "tur") or isinstance(hedef[olcu], dict | list | bool):
+            raise GeometryError(f"Adım {adim!r}: {olcu!r} ölçüsü yok")
+        hedef[olcu] = deger
+    return yeni

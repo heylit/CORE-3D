@@ -1,0 +1,2 @@
+/* Torna ekranı: iş seçici (örnek iş + Plan ekranından gelenler). */
+.is-secici { width: 100%; margin-bottom: 10px; padding: 7px 10px; border: 1px solid var(--cizgi); border-radius: 8px; background: var(--zemin); color: var(--yazi); font: inherit; }

@@ -2,14 +2,18 @@
 SPEC 47 K22 — bağımlılık kuralı, AST taraması (SPEC 24 K9'un ekran modüllerine genişlemesi).
 
 Her ekranın kısmı ayrı fonksiyonlardadır (47a Plan, 47b Çok eksen, 47c Analiz alt PR'ları).
-Genel kural (hiçbir paket `tezgah`'ı import etmez) SPEC 24 `tests/tezgah/test_bagimlilik.py`'dedir.
+Genel kural (hiçbir paket `tezgah`'ı import etmez) SPEC 24 `tests/tezgah/test_bagimlilik.py`'dedir; 47a kısmı
+onu ekran paketi için yeniden sınar. PR kapsamı (K22 son cümlesi) en alttadır.
 """
 
 from __future__ import annotations
 
 import ast
+import subprocess
 import sys
 from pathlib import Path
+
+import pytest
 
 KOK = Path(__file__).resolve().parents[3]
 EKRANLAR = KOK / "tezgah" / "ekranlar"
@@ -19,6 +23,8 @@ TS_EKRANLAR = KOK / "tezgah" / "arayuz" / "src" / "ekranlar"
 IZINLI_PAKETLER = ("cam", "assy", "geometry", "mesh", "core", "fileio")
 WEB = ("fastapi", "uvicorn", "starlette", "pydantic")
 UCUNCU = ("numpy", "scipy")
+DIGER_PAKETLER = ("cam", "assy", "geometry", "core", "viz", "fileio", "mesh")
+EKRAN_ADLARI = ("plan", "cok_eksen", "analiz")
 # Çok eksen ekranının çekirdek modülleri: modül düzeyinde import edilmez (yokken kabuk açılmalı, K1).
 COK_EKSEN_CEKIRDEK = (
     "cam.multiaxis",
@@ -176,3 +182,153 @@ def test_cok_eksen_ts_bagimliliklari():
         if kaynak.startswith("./"):
             ad = kaynak[2:].removesuffix(".ts")
             assert ad in ("tip", "kayit") or ad.startswith("cok_eksen"), kaynak
+
+
+# ================================================================ 47a Plan
+
+
+def _ekran(dosya_adi: str) -> str | None:
+    """Modülün ait olduğu ekran: "_plan_kopru" → "plan"; ekran modülü değilse None."""
+    dosya_adi = dosya_adi.lstrip("_")
+    for e in sorted(EKRAN_ADLARI, key=len, reverse=True):
+        if dosya_adi == e or dosya_adi.startswith(e + "_"):
+            return e
+    return None
+
+
+def _plan_dosyalari() -> list[Path]:
+    return sorted(f for f in EKRANLAR.glob("*.py") if _ekran(f.stem) == "plan")
+
+
+def test_plan_dosyalari_var():
+    assert {f.name for f in _plan_dosyalari()} >= {"plan.py", "_plan_kopru.py", "_plan_ornekler.py"}
+    assert (TS_EKRANLAR / "plan_yardim.ts").is_file()
+
+
+@pytest.mark.parametrize("paket", DIGER_PAKETLER)
+def test_hicbir_paket_tezgahi_import_etmez(paket):
+    ihlal = [
+        f"{f.relative_to(KOK)}:{n} {m}"
+        for f in sorted((KOK / paket).rglob("*.py"))
+        for m, _, n, _ in _importlar(f)
+        if m == "tezgah" or m.startswith("tezgah.")
+    ]
+    assert not ihlal, ihlal
+
+
+@pytest.mark.parametrize("dosya", _plan_dosyalari(), ids=lambda f: f.name)
+def test_plan_yalniz_izinli_importlar(dosya):
+    """Plan modülleri yalnız stdlib, numpy/scipy, web (yalnız `plan.py`), izinli paketlerin herkese açık
+    adları, `tezgah` kabuğu ve kendi yardımcılarını import eder; başka ekranın modülü ya da `viz` yok."""
+    stdlib = set(sys.stdlib_module_names) | {"__future__"}
+    ihlal = []
+    for m, adlar, n, _ in _importlar(dosya):
+        parca = m.split(".")
+        yer = f"{dosya.relative_to(KOK)}:{n} {m}"
+        kok = parca[0]
+        if kok in stdlib or kok in UCUNCU:
+            continue
+        if kok in WEB:
+            if dosya.name != "plan.py":
+                ihlal.append(f"{yer} (web bağımlılığı yalnız plan.py router'ında)")
+            continue
+        if kok == "tezgah":
+            if len(parca) >= 3 and parca[1] == "ekranlar" and _ekran(parca[2]) not in (None, "plan"):
+                ihlal.append(f"{yer} (ekran modülleri birbirini import etmez)")
+            if parca[1:] == ["ekranlar"]:
+                for a in adlar:
+                    if _ekran(a) not in (None, "plan"):
+                        ihlal.append(f"{yer}.{a} (ekran modülleri birbirini import etmez)")
+            continue
+        if kok not in IZINLI_PAKETLER:
+            ihlal.append(f"{yer} (izinli değil: {kok})")
+            continue
+        if any(p.startswith("_") for p in parca[1:]):
+            ihlal.append(f"{yer} (iç modül)")
+        ihlal += [f"{yer}.{a} (özel ad)" for a in adlar if a.startswith("_")]
+    assert not ihlal, ihlal
+
+
+def test_plan_diger_ekranlari_import_etmez():
+    """Başka ekranların ve kabuğun modülleri Plan modüllerini import etmez (keşif A3'te)."""
+    ihlal = []
+    for f in sorted((KOK / "tezgah").rglob("*.py")):
+        if f.parent == EKRANLAR and _ekran(f.stem) == "plan":
+            continue
+        for m, adlar, n, _ in _importlar(f):
+            parca = m.split(".")
+            if m.startswith("tezgah.ekranlar.") and _ekran(parca[2]) == "plan":
+                ihlal.append(f"{f.relative_to(KOK)}:{n} {m}")
+            if m == "tezgah.ekranlar":
+                ihlal += [f"{f.relative_to(KOK)}:{n} {m}.{a}" for a in adlar if _ekran(a) == "plan"]
+    assert not ihlal, ihlal
+
+
+@pytest.mark.parametrize("modul", ["_plan_kopru.py", "_plan_ornekler.py"])
+def test_plan_kopru_ve_ornekler_saf(modul):
+    ihlal = [f"{n} {m}" for m, _, n, _ in _importlar(EKRANLAR / modul) if m.split(".")[0] in WEB]
+    assert not ihlal, ihlal
+
+
+def test_plan_yardim_ts_saf():
+    """`plan_yardim.ts` saf: DOM'a, three.js'e ya da sunucuya (api.ts) bağlı değil."""
+    metin = (TS_EKRANLAR / "plan_yardim.ts").read_text(encoding="utf-8")
+    importlar = [s for s in metin.splitlines() if s.lstrip().startswith("import ")]
+    assert not [s for s in importlar if "three" in s or "api" in s or "sahne" in s], importlar
+    assert "document." not in metin and "window." not in metin and "fetch(" not in metin
+
+
+# ================================================================ PR kapsamı (K22)
+
+IZINLI_YOLLAR = (
+    "tezgah/ekranlar/",
+    "tests/tezgah/ekranlar/",
+    "tezgah/arayuz/src/ekranlar/",
+    "tezgah/arayuz/tests/ekranlar/",
+)
+
+
+def _git(*arg: str) -> str:
+    return subprocess.run(
+        ["git", *arg], cwd=KOK, check=True, capture_output=True, text=True, encoding="utf-8"
+    ).stdout
+
+
+def _kendi_dosyalar() -> list[str]:
+    """Bu dalın kendi commit'lerinin (merge olmayan; `origin/main`'de ve başka uzak dalda bulunmayan)
+    değiştirdiği dosyalar. Adında `spec-47` geçmeyen dalda (`main` ve ayrık HEAD dahil) test atlanır."""
+    try:
+        _git("rev-parse", "--verify", "--quiet", "origin/main")
+    except (OSError, subprocess.CalledProcessError):
+        pytest.skip("git ya da origin/main yok")
+    if _git("rev-parse", "--is-shallow-repository").strip() == "true":
+        pytest.skip("sığ klon: commit geçmişi eksik")
+    try:
+        dal = _git("rev-parse", "--abbrev-ref", "HEAD").strip()
+    except subprocess.CalledProcessError:
+        pytest.skip("HEAD çözülemedi")
+    if "spec-47" not in dal:  # K22 yalnız bu SPEC'in PR'ı için; ayrık HEAD'de dal adı "HEAD"
+        pytest.skip(f"SPEC 47 dalı değil ({dal}): PR kapsamı kuralı yalnız adında 'spec-47' geçen dalda")
+    kendi_uzak = f"refs/remotes/origin/{dal}"
+    diger = [
+        r
+        for r in _git("for-each-ref", "--format=%(refname)", "refs/remotes").split()
+        if r != kendi_uzak and not r.endswith("/HEAD")
+    ]
+    cikti = _git("log", "--no-merges", "--name-only", "--format=", "HEAD", "--not", "origin/main", *diger)
+    return sorted({s.strip() for s in cikti.splitlines() if s.strip()})
+
+
+def _izinli(yol: str) -> bool:
+    if yol.startswith(IZINLI_YOLLAR):
+        return True
+    return yol.startswith("durum/47-") and yol.endswith(".md")
+
+
+def test_pr_kapsami():
+    disarida = [y for y in _kendi_dosyalar() if not _izinli(y)]
+    assert not disarida, (
+        "SPEC 47 PR'ı yalnız ekran klasörlerine ve durum/47-*.md'ye yazar. Bu dosyalar dışarıda "
+        "(üstüne kurulan bir dalın commit'iyse `git fetch origin <dal>` ile o dalı tanıt): "
+        + ", ".join(disarida)
+    )

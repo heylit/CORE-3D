@@ -2,6 +2,8 @@
 // şeridi, dönel kesit, kanıtlar. Sayıların hepsi sunucudan (/api/ekran/torna/…); burada yalnız biçim, görsel
 // ara değer ve iki sunucu sayısının farkı var. Sahneye yalnız "torna" katmanına çizer.
 
+import "./torna.css";
+
 import { SunucuHatasi } from "../api";
 import { DevirSeridi } from "../devir_serit";
 import { satirUcNoktasi } from "../gcode";
@@ -15,8 +17,12 @@ import { idxAt } from "../zaman";
 import type { EkranModulu, Kabuk, Komut } from "./tip";
 
 const AD = "torna";
-const TORNA_IS = "kademeli_mil";
-const YOL = `is/${TORNA_IS}`;
+/** Örnek iş; parametreleri montajla ortak depodadır. Öbür işleri Plan ekranı ekler (`#/torna?is=<ad>`). */
+const ORNEK_IS = "kademeli_mil";
+let isAdi = ORNEK_IS;
+/** Bu oturumda açılan işler: sol paneldeki iş seçici. */
+const isler = new Set([ORNEK_IS]);
+const yol = () => `is/${encodeURIComponent(isAdi)}`;
 const ONDALIK = 3; // G-code yazıcısının ondalığı (SPEC 21)
 const HIZLAR = [1, 5, 20, 60];
 
@@ -135,10 +141,11 @@ async function yukle(hazirIs?: TornaIs, kameraKoru = false, islem: number | null
   D.mesgul = true;
   let is: TornaIs;
   try {
-    is = hazirIs ?? (await K!.api.getJson<TornaIs>(YOL));
+    is = hazirIs ?? (await K!.api.getJson<TornaIs>(yol()));
   } catch (e) {
     if (no !== yuklemeNo) return;
     D.yukHata = e instanceof SunucuHatasi ? e.message : String(e);
+    D.is = null; // önceki işin panelleri yeni adın altında kalmasın
     D.yuklendi = true;
     D.mesgul = false;
     if (acik()) panelleriCiz();
@@ -170,9 +177,10 @@ async function yukle(hazirIs?: TornaIs, kameraKoru = false, islem: number | null
 /** (2) nokta ve sim dizileri; yüklenmeyen dizi null kalır. */
 async function dizilerYukle(is: TornaIs): Promise<void> {
   const k = K!;
+  const kok = yol();
   const [nk, sim] = await Promise.all([
-    k.api.getIkili(`${YOL}/noktalar`).then(tornaNoktalariCoz).catch(() => null),
-    k.api.getIkili(`${YOL}/sim`).then(tornaSimCoz).catch(() => null),
+    k.api.getIkili(`${kok}/noktalar`).then(tornaNoktalariCoz).catch(() => null),
+    k.api.getIkili(`${kok}/sim`).then(tornaSimCoz).catch(() => null),
   ]);
   if (D.is !== is || K !== k) return; // bu arada başka iş geldi ya da ekran kapandı
   D.nk = nk && nk.n > 0 ? nk : null;
@@ -199,14 +207,49 @@ function panelleriCiz(): void {
   if (!is) {
     alan.innerHTML = `<section class="bolum"><h2 class="ust-baslik">Torna</h2>
       <div class="hata-kutu" role="alert"><b>Torna işi yüklenemedi</b>${kacis(D.yukHata ?? "")}</div></section>`;
+    isSeciciEkle(alan);
+    // Önceki işin yolu, G-code'u ve kanıtları ekranda kalırsa açılmayan işinki sanılır.
+    for (const id of ["mufettis", "sekmeler", "bolme", "hudBaslik", "hudKatman", "hudDro", "hudUyari"]) $(`#${id}`).replaceChildren();
+    gcode = null;
+    K.sahne.katman(AD).visible = false;
+    K.sahne.ciz();
+    K.serit.bosalt();
+    if (devirTuval) devirTuval.hidden = true;
+    K.rozet(AD, null);
     return;
   }
+  gcode ??= new GcodePaneli($("#bolme"), satirUstunde, satiraGit);
+  K.sahne.katman(AD).visible = true;
+  if (devirTuval) devirTuval.hidden = false;
   solCiz();
   mufettisCiz();
   sekmeleriCiz();
   if (D.sekme === "gcode") gcode!.kur(is as unknown as Is);
   else K.kanitlar(is.kontroller);
   hudCiz();
+}
+
+/** Birden çok iş açıldıysa iş seçici (örnek + Plan'dan gelenler). */
+function isSeciciEkle(kap: HTMLElement): void {
+  if (isler.size < 2) return;
+  const s = document.createElement("select");
+  s.className = "is-secici";
+  s.dataset.testid = "torna-is-secici";
+  s.setAttribute("aria-label", "Torna işi");
+  for (const ad of isler) s.add(new Option(ad, ad, false, ad === isAdi));
+  s.addEventListener("change", () => K?.git(`#/${AD}?is=${encodeURIComponent(s.value)}`));
+  kap.querySelector("h2")!.after(s);
+}
+
+/** Başka işe geçer: seçim, zaman ve süre farkı sıfırlanır. */
+function isDegistir(ad: string): void {
+  if (ad === isAdi) return;
+  isAdi = ad;
+  isler.add(ad);
+  D.t = 0;
+  D.secili = null;
+  D.fark = null;
+  D.hata = null;
 }
 
 function solCiz(): void {
@@ -238,6 +281,7 @@ function solCiz(): void {
       <h2 class="ust-baslik">İşlemler <span>${is.islemler.length}</span></h2>
       <div class="islemler"></div>
     </section>`;
+  isSeciciEkle(kap);
   const liste = kap.querySelector<HTMLElement>(".islemler")!;
   for (const isl of is.islemler) {
     const b = document.createElement("button");
@@ -278,6 +322,17 @@ function mufettisCiz(): void {
       <div class="kaydiricilar"></div>
     </section>`;
   const k = kap.querySelector<HTMLElement>(".kaydiricilar")!;
+  if (isAdi !== ORNEK_IS) {
+    // Plandan gelen iş çekirdek çıktısıdır: sunucu parametresini değiştirtmez, değerler yalnız gösterilir.
+    const satir = Object.entries(isl.parametreler).map(([a, v]) => {
+      const p = PARAMETRE[a];
+      return `<dt>${kacis(p?.ad ?? a)} <small>(${kacis(a)})</small></dt><dd>${v}</dd>`;
+    });
+    k.innerHTML = `<dl class="kv">${satir.join("")}</dl>
+      <p class="not-kucuk">Bu iş otomatik plandan geldi. Değiştirmek için <a class="baglanti" href="#/plan">Plan ekranında</a> takımı ya da devir sınırını değiştirin.</p>`;
+    K.mufettis(kap);
+    return;
+  }
   for (const [anahtar, deger] of Object.entries(isl.parametreler)) {
     const a = PARAMETRE[anahtar] ?? { ad: anahtar, min: 0, max: deger * 3 || 1, adim: 0.01, birim: "" };
     const kimlik = `tp-${anahtar}`;
@@ -328,8 +383,9 @@ function hudCiz(): void {
     .querySelectorAll<HTMLButtonElement>("button")
     .forEach((b) => b.addEventListener("click", () => (b.dataset.k === "kesit" ? kesitDegistir() : capDegistir())));
   const hatalar = is.kontroller.filter((k) => k.durum === "hata");
-  $("#hudUyari").innerHTML = hatalar.length
-    ? hatalar.map((k) => `<div class="uyari-kutu hata"><b>${kacis(k.baslik)}</b>${kacis(k.aciklama)}</div>`).join("")
+  const uyarilar = is.kontroller.filter((k) => k.durum === "uyari");
+  $("#hudUyari").innerHTML = hatalar.length || uyarilar.length
+    ? [...hatalar, ...uyarilar].map((k) => `<div class="uyari-kutu ${k.durum}"><b>${kacis(k.baslik)}</b>${kacis(k.aciklama)}</div>`).join("")
     : `<div class="uyari-kutu tamam"><b>Kanıtlar tamam</b>${is.kontroller.length} kontrol, ihlal yok</div>`;
 }
 
@@ -443,9 +499,9 @@ async function parametreDegistir(anahtar: string, deger: number): Promise<void> 
   const islem = D.secili;
   try {
     const y = await K.api.postJson<TornaParametreYaniti>(
-      `${YOL}/parametre`,
+      `${yol()}/parametre`,
       { islem, anahtar, deger },
-      `${TORNA_IS}: işlem ${islem} ${anahtar} → ${deger}`,
+      `${isAdi}: işlem ${islem} ${anahtar} → ${deger}`,
     );
     D.fark = y.sure_farki;
     D.hata = null;
@@ -571,7 +627,7 @@ function komutlar(): Komut[] {
   if (!is) return gecis;
   const secili = D.secili;
   const isl = secili === null ? undefined : is.islemler[secili];
-  const parametre: Komut[] = isl
+  const parametre: Komut[] = isl && isAdi === ORNEK_IS // plandan gelen işin parametresi değişmez
     ? Object.keys(isl.parametreler)
         .filter((a) => a in ESANLAMLI)
         .map((a) => ({
@@ -580,8 +636,13 @@ function komutlar(): Komut[] {
           anahtar_kelimeler: ESANLAMLI[a],
           desen: `${ESANLAMLI[a][0]} <sayı>`,
           calistir: (sayi?: number) => (sayi === undefined ? undefined : parametreDegistir(a, sayi)),
+          // İşlemin kaydı ilk değişiklikte oluşur (öncesinde yol yok): işlem bütün değerleriyle yazılır.
           yama: (sayi: number) => [
-            { bolum: "torna_isleri", isaretci: `/islem_parametreleri/${TORNA_IS}/${isl.i}/${a}`, deger: sayi },
+            {
+              bolum: "torna_isleri",
+              isaretci: `/${ORNEK_IS}/islem_parametreleri/${isl.i}`,
+              deger: { ...isl.parametreler, [a]: sayi },
+            },
           ],
         }))
     : [];
@@ -612,13 +673,17 @@ function komutlar(): Komut[] {
 
 // --------------------------------------------------------------------- EkranModulu
 
-/** Adres seçimi: "islem=2&fark=-1.5" (montajın "Tornada göster"i) ya da yalın işlem indeksi ("2"). */
-function secimCoz(secim?: string): { islem: number | null; fark: number | null } {
-  if (!secim) return { islem: null, fark: null };
+/**
+ * Adres seçimi: "is=plan_mili-1" (Plan'ın "Torna ekranında aç"ı), "islem=2&fark=-1.5" (montajın "Tornada göster"i,
+ * örnek iş) ya da yalın işlem indeksi ("2"). `is` null: seçim iş adı taşımıyor.
+ */
+function secimCoz(secim?: string): { is: string | null; islem: number | null; fark: number | null } {
+  if (!secim) return { is: null, islem: null, fark: null };
   const q = new URLSearchParams(secim);
   const sayiAl = (v: string | null) => (v === null || v.trim() === "" || !Number.isFinite(Number(v)) ? null : Number(v));
   const islem = q.has("islem") ? sayiAl(q.get("islem")) : sayiAl(secim);
-  return { islem: islem !== null && Number.isInteger(islem) ? islem : null, fark: sayiAl(q.get("fark")) };
+  const is = q.get("is") ?? (q.has("islem") ? ORNEK_IS : null);
+  return { is, islem: islem !== null && Number.isInteger(islem) ? islem : null, fark: sayiAl(q.get("fark")) };
 }
 
 const torna: EkranModulu = {
@@ -661,7 +726,8 @@ const torna: EkranModulu = {
     dinle(document, "keydown", (e) => tus(e as KeyboardEvent));
     dinle(k.sahne.renderer.domElement, "pointermove", (e) => buyutec((e as PointerEvent).clientX, (e as PointerEvent).clientY));
     dinle(k.sahne.renderer.domElement, "pointerleave", () => buyutecKutu && (buyutecKutu.hidden = true));
-    const { islem, fark } = secimCoz(secim);
+    const { is, islem, fark } = secimCoz(secim);
+    if (is !== null) isDegistir(is);
     if (fark !== null) D.fark = fark;
     D.uzerindeSatir = -1;
     await yukle(undefined, false, islem);
@@ -694,7 +760,13 @@ const torna: EkranModulu = {
   komutlar,
 
   sec(oge: string): void {
-    const { islem } = secimCoz(oge);
+    // Kabuk, ekran açıkken `?is=` değerini yalın verir: sayı işlem indeksi, öbürü iş adıdır.
+    const { is, islem } = secimCoz(/^\d+$|=/.test(oge) ? oge : `is=${encodeURIComponent(oge)}`);
+    if (is !== null && is !== isAdi) {
+      isDegistir(is);
+      void yukle(undefined, false, islem);
+      return;
+    }
     if (D.is && islem !== null && islem >= 0 && islem < D.is.islemler.length) islemSec(islem);
   },
 

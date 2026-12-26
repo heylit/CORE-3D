@@ -61,6 +61,7 @@ class PlanGirdisi:
     part_zmin: float | None = None
     secenekler: dict[str, Any] = field(default_factory=dict)  # MillOptions / TurnOptions alanları
     gerektirir: tuple[str, ...] = ()  # "occt"
+    takim_degistirme: tuple[float, float] | None = None  # torna (yarıçap, z); None → köprünün sabiti
 
 
 # ---------------------------------------------------------------- SPEC 29 Ek A takımları

@@ -1,5 +1,6 @@
 // SPEC 47a — Plan ekranı: otomatik CAM planı (SPEC 29). Özellik listesi (önce planlanamayanlar), takım
 // kapatıp "Ne olurdu?" farkı, doğrulama ve freze / torna ekranında açma. Hesap yapmaz: her sayı sunucudan.
+// SPEC 47d: kullanıcının STEP parçası, yön ve ham malzeme payları, G-code indirme.
 // Sahneye yalnız "plan" katmanına çizer (parça ağı ya da özellik geometrisi).
 
 import "./plan.css";
@@ -9,7 +10,7 @@ import { toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.j
 import { vurgula } from "../gcode";
 import { sureYaz } from "../serit";
 import type { Kontrol } from "../tipler";
-import { type Fark, farkRozetleri, gerekceMetni, ozellikSirala } from "./plan_yardim";
+import { type Fark, base64, farkRozetleri, gerekceMetni, ozellikSirala } from "./plan_yardim";
 import type { EkranModulu, Kabuk, Komut } from "./tip";
 
 const AD = "plan";
@@ -90,6 +91,24 @@ interface Plan {
   kontroller: Kontrol[];
 }
 
+/** Yüklenen parçanın yönü ve ham malzeme payları [mm]. */
+interface Kurulum {
+  tur: "freze" | "torna";
+  yon: string;
+  yan: number;
+  ust: number;
+  alt: number;
+  olcu: [number, number, number];
+  torna_uygun: boolean;
+  torna_neden: string | null;
+}
+
+interface Program {
+  dosya: string;
+  satirlar: string[];
+  dogrulandi: boolean;
+}
+
 interface Ornek {
   ad: string;
   tur: string;
@@ -98,6 +117,8 @@ interface Ornek {
   /** Parça ağı var mı; yoksa plan özellik kaydındandır ve yalnız özellikler çizilir. */
   parca: boolean;
   neden: string | null;
+  /** Yalnız kullanıcının yüklediği parçada. */
+  kurulum?: Kurulum;
 }
 
 interface Durum {
@@ -112,6 +133,7 @@ interface Durum {
   hata: string | null;
   sekme: "gcode" | "kanit";
   bag: number;
+  lehce: string;
 }
 
 const D: Durum = {
@@ -126,6 +148,23 @@ const D: Durum = {
   hata: null,
   sekme: "kanit",
   bag: 0,
+  lehce: "",
+};
+
+const YON_ADI: Record<Kurulum["tur"], [string, string][]> = {
+  freze: ["+z", "-z", "+x", "-x", "+y", "-y"].map((y) => [y, `${y.toUpperCase().replace("-", "−")} yukarı`]),
+  torna: [
+    ["+z", "Bulunan yön"],
+    ["-z", "Ters çevrilmiş"],
+  ],
+};
+const PAY_ADI: Record<Kurulum["tur"], [("yan" | "ust" | "alt"), string][]> = {
+  freze: [["yan", "Yan pay (mm)"], ["ust", "Üst pay (mm)"], ["alt", "Alt pay (mm)"]],
+  torna: [["yan", "Yarıçap payı (mm)"], ["ust", "Ön pay (mm)"], ["alt", "Arka pay, bağlama (mm)"]],
+};
+const LEHCELER: Record<Kurulum["tur"], [string, string][]> = {
+  freze: [["grbl", "GRBL"], ["fanuc", "Fanuc"]],
+  torna: [["fanuc", "Fanuc"]],
 };
 
 function el<K extends keyof HTMLElementTagNameMap>(
@@ -144,7 +183,14 @@ function el<K extends keyof HTMLElementTagNameMap>(
 /** Örneği yükler. Yeni örnekte kamera parçaya çerçevelenir; tazelemede görünüm korunur. */
 async function yukle(ad: string, kameraKoru = false): Promise<void> {
   const K = D.K!;
-  const P = await K.api.getJson<Plan>(`/${ad}`);
+  let P: Plan;
+  try {
+    P = await K.api.getJson<Plan>(`/${ad}`);
+  } catch (e) {
+    // Yüklenen parça planlanamıyorsa parça ve kurulumu ekranda kalır: yön değiştirilebilir.
+    if (D.K === K && kurulumu(ad)) await plansiz(ad, kameraKoru);
+    throw e;
+  }
   if (D.K !== K) return; // bu arada ekran kapandı
   if (ad !== D.ad) D.bag = 0;
   D.ad = ad;
@@ -153,6 +199,52 @@ async function yukle(ad: string, kameraKoru = false): Promise<void> {
   if (!P.ozellikler.some((o) => o.adres === D.secili)) D.secili = null;
   await sahneCiz(kameraKoru);
   ciz();
+}
+
+const kurulumu = (ad: string): Kurulum | undefined => D.ornekler.find((o) => o.ad === ad)?.kurulum;
+
+async function plansiz(ad: string, kameraKoru: boolean): Promise<void> {
+  const K = D.K!;
+  Object.assign(D, { ad, plan: null, fark: null, secili: null, bag: 0 });
+  const ag = agMesh(await K.api.getIkili(`/${ad}/ag`));
+  if (D.K !== K) return;
+  const g = K.sahne.katman(AD);
+  temizle(g);
+  g.add(ag);
+  if (!kameraKoru) cercevele(K, g);
+  K.sahne.ciz();
+}
+
+/** Dosya yalnız Tezgah'ın kendi sunucusuna gider; projeye yazılmaz. */
+function dosyaYukle(f: File): Promise<void> {
+  return istek(async () => {
+    const govde = { dosya: f.name, icerik: base64(new Uint8Array(await f.arrayBuffer())) };
+    const o = await D.K!.api.postJson<Ornek>("/yukle", govde, "STEP yükle");
+    await listele();
+    await yukle(o.ad);
+  });
+}
+
+function kurulumDegistir(alan: Partial<Kurulum>): Promise<void> {
+  return istek(async () => {
+    await D.K!.api.postJson<Ornek>(`/${D.ad}/kurulum`, alan, "Parça kurulumu");
+    await listele();
+    await yukle(D.ad, !("tur" in alan || "yon" in alan));
+  });
+}
+
+async function listele(): Promise<void> {
+  D.ornekler = (await D.K!.api.getJson<{ ornekler: Ornek[] }>("/ornekler")).ornekler;
+}
+
+function gcodeIndir(): Promise<void> {
+  return istek(async () => {
+    const lehce = D.lehce ? `?lehce=${D.lehce}` : "";
+    const p = await D.K!.api.getJson<Program>(`/${D.ad}/gcode/${D.bag}${lehce}`);
+    const adres = URL.createObjectURL(new Blob([`${p.satirlar.join("\n")}\n`], { type: "text/plain" }));
+    el("a", { href: adres, download: p.dosya }).click();
+    setTimeout(() => URL.revokeObjectURL(adres), 10_000);
+  });
 }
 
 async function istek(f: () => Promise<void>): Promise<void> {
@@ -430,21 +522,28 @@ function ozellikSatiri(P: Plan, oz: Ozellik): HTMLElement {
 
 function solCiz(alan: HTMLElement): void {
   const P = D.plan;
-  const secim = el("select", { class: "p-secim", "aria-label": "Plan örneği", "data-odak": "ornek", "data-testid": "plan-ornek" });
+  const secim = el("select", { class: "p-secim", "aria-label": "Plan parçası", "data-odak": "ornek", "data-testid": "plan-ornek" });
   for (const o of D.ornekler) {
-    const s = el("option", { value: o.ad }, o.hazir ? o.ad : `${o.ad} (${o.neden})`);
+    const ad = o.kurulum ? `Dosya: ${o.aciklama}` : o.ad;
+    const s = el("option", { value: o.ad }, o.hazir ? ad : `${ad} (${o.neden})`);
     s.disabled = !o.hazir;
     s.selected = o.ad === D.ad;
     secim.append(s);
   }
   secim.disabled = D.mesgul;
   secim.addEventListener("change", () => void istek(() => yukle(secim.value)));
-  const aciklama = D.ornekler.find((o) => o.ad === D.ad)?.aciklama ?? "";
-  const is = bolum("Otomatik plan", P?.tur ?? "", secim, el("p", { class: "p-aciklama" }, aciklama));
+  const ornek = D.ornekler.find((o) => o.ad === D.ad);
+  const k = ornek?.kurulum;
+  const aciklama = k
+    ? `${k.olcu.map((v) => v.toFixed(1)).join(" × ")} mm. Plan örnek alüminyum takımlarıyla kurulur; kendi takımlarınızla denetleyin.`
+    : (ornek?.aciklama ?? "");
+  const is = bolum("Otomatik plan", P?.tur ?? k?.tur ?? "", secim, yukleDugmesi(), el("p", { class: "p-aciklama" }, aciklama));
   if (D.hata) {
     is.append(el("div", { class: "hata-kutu", role: "alert" }, el("b", {}, "İşlem tamamlanamadı"), D.hata));
+    if (k && P === null) is.append(el("p", { class: "p-aciklama" }, "Bu yönde plan kurulamadı. Aşağıdan başka bir yön deneyin."));
   }
   alan.append(is);
+  if (k) alan.append(kurulumBolumu(k));
   if (P === null) return;
   const planli = P.ozellikler.filter((o) => o.durum === "planlandi").length;
   is.append(
@@ -463,6 +562,56 @@ function solCiz(alan: HTMLElement): void {
   );
   const liste = el("ol", { class: "p-liste" }, ...ozellikSirala(P.ozellikler).map((oz) => ozellikSatiri(P, oz)));
   alan.append(bolum("Özellikler", String(P.ozellikler.length), liste));
+}
+
+function yukleDugmesi(): HTMLElement {
+  const girdi = el("input", { type: "file", accept: ".step,.stp", "data-testid": "plan-dosya", hidden: "" });
+  girdi.addEventListener("change", () => {
+    const f = girdi.files?.[0];
+    if (f) void dosyaYukle(f);
+  });
+  const b = dugme(D.mesgul ? "Hesaplanıyor…" : "STEP dosyası aç…", () => girdi.click(), {
+    class: "p-yukle",
+    "data-odak": "yukle",
+    "data-testid": "plan-yukle",
+  });
+  b.disabled = D.mesgul;
+  return el("div", {}, girdi, b);
+}
+
+function secici(ad: string, secenekler: [string, string][], deger: string, degisince: (v: string) => void): HTMLSelectElement {
+  const s = el("select", { class: "p-secim", "data-kurulum": ad, "data-odak": `kur-${ad}` });
+  for (const [v, metin] of secenekler) s.append(el("option", { value: v }, metin));
+  s.value = deger;
+  s.disabled = D.mesgul;
+  s.addEventListener("change", () => degisince(s.value));
+  return s;
+}
+
+function kurulumBolumu(k: Kurulum): HTMLElement {
+  const satir = (metin: string, g: HTMLElement) => el("label", { class: "p-secenek" }, el("span", {}, metin), g);
+  const turler: [string, string][] = [["freze", "Freze"], ["torna", k.torna_uygun ? "Torna" : "Torna (dönel parça değil)"]];
+  const tur = secici("tur", turler, k.tur, (v) => void kurulumDegistir({ tur: v as Kurulum["tur"] }));
+  tur.options[1].disabled = !k.torna_uygun;
+  const b = bolum(
+    "Yön ve ham malzeme",
+    "",
+    satir("İşlem", tur),
+    satir("Yön", secici("yon", YON_ADI[k.tur], k.yon, (v) => void kurulumDegistir({ yon: v }))),
+  );
+  for (const [ad, metin] of PAY_ADI[k.tur]) {
+    const g = el("input", { type: "number", min: "0", step: "0.5", "data-kurulum": ad, "data-odak": `kur-${ad}` });
+    g.value = String(k[ad]);
+    g.disabled = D.mesgul;
+    g.addEventListener("change", () => {
+      if (g.value === "") g.value = String(k[ad]);
+      else void kurulumDegistir({ [ad]: Number(g.value) });
+    });
+    b.append(satir(metin, g));
+  }
+  const sifir = k.tur === "torna" ? "İş sıfırı: dönme ekseni, parçanın arka yüzü." : "İş sıfırı: parçanın sol ön alt köşesi.";
+  b.append(el("p", { class: "p-aciklama" }, sifir));
+  return b;
 }
 
 function takimBolumu(P: Plan): HTMLElement {
@@ -527,6 +676,24 @@ function eylemBolumu(P: Plan): HTMLElement {
       }),
     );
   }
+  if (P.gcode.length) {
+    const lehceler = LEHCELER[P.tur];
+    if (!lehceler.some(([v]) => v === D.lehce)) D.lehce = lehceler[0][0];
+    const program = P.gcode.length > 1 ? `: program ${Math.min(D.bag, P.gcode.length - 1) + 1}` : "";
+    kutu.append(
+      dugme(`G-code indir${program}${P.dogrulama?.ok ? "" : " (doğrulanmadı)"}`, () => void gcodeIndir(), {
+        "data-odak": "indir",
+        "data-testid": "plan-indir",
+      }),
+      el(
+        "label",
+        { class: "p-secenek" },
+        el("span", {}, "Kontrol ünitesi"),
+        secici("lehce", lehceler, D.lehce, (v) => { D.lehce = v; }),
+      ),
+      el("p", { class: "p-aciklama" }, "Takımlar ve kesme değerleri örnektir. Ekrandaki G-code freze için GRBL biçimindedir."),
+    );
+  }
   for (const d of kutu.querySelectorAll("button")) d.disabled = D.mesgul;
   return bolum("Sonraki adım", "", kutu);
 }
@@ -569,7 +736,7 @@ function sekmelerCiz(K: Kabuk, P: Plan): void {
 function hudCiz(P: Plan): void {
   const oz = P.ozellikler.find((o) => o.adres === D.secili);
   $("#hudBaslik").replaceChildren(
-    el("b", {}, oz ? ozellikAdi(oz.adres) : P.ad),
+    el("b", {}, oz ? ozellikAdi(oz.adres) : (D.ornekler.find((o) => o.ad === P.ad && o.kurulum)?.aciklama ?? P.ad)),
     el("span", {}, `${P.ad} · ${P.malzeme} · ${P.tur}`),
   );
   const lejant = el("div", { class: "lejant" });
@@ -642,6 +809,13 @@ function ciz(): void {
     const uyari = P.kontroller.filter((k) => k.durum !== "tamam").length;
     K.rozet(AD, uyari ? `${uyari} uyarı` : null);
     ozellikleriTazele(K, P);
+  } else {
+    // Plan yok: önceki parçanın takımları, G-code'u ve şeridi ekranda kalmasın
+    K.mufettis(el("div", {}));
+    for (const q of ["#sekmeler", "#bolme", "#hudBaslik", "#hudKatman", "#hudUyari"]) $(q).replaceChildren();
+    document.querySelector("#seritKap .p-serit")?.remove();
+    $("#saat").textContent = "";
+    K.rozet(AD, null);
   }
   [alan.scrollTop, muf.scrollTop] = yer;
   if (sonOdak !== null) {
@@ -693,12 +867,12 @@ const ekran: EkranModulu = {
     // Planın oynatılacak zamanı yok: oynatma düğmesi yerine işlem şeridi durur.
     $("#oynat").hidden = true;
     $("#hiz").hidden = true;
-    const r = await kabuk.api.getJson<{ ornekler: Ornek[] }>("/ornekler");
+    await listele();
     if (D.K !== kabuk) return;
-    D.ornekler = r.ornekler;
     const istenen = new URLSearchParams(secim ?? "").get("ornek") ?? D.ad;
     const ilk = D.ornekler.find((o) => o.ad === istenen && o.hazir) ?? D.ornekler.find((o) => o.hazir);
-    if (ilk) await yukle(ilk.ad);
+    if (ilk?.kurulum) await istek(() => yukle(ilk.ad)); // hatası panelde: kurulum düzeltilebilir
+    else if (ilk) await yukle(ilk.ad);
     else ciz();
   },
   kapat(): void {
@@ -714,7 +888,11 @@ const ekran: EkranModulu = {
     D.alan = null;
   },
   async tazele(): Promise<void> {
-    if (D.K && D.ad) await yukle(D.ad, true);
+    if (!D.K || !D.ad) return;
+    await listele();
+    // Sıfırlama yüklenen parçaları siler: ilk örneğe dön
+    const ad = D.ornekler.some((o) => o.ad === D.ad) ? D.ad : D.ornekler.find((o) => o.hazir)?.ad;
+    if (ad) await istek(() => yukle(ad, ad === D.ad));
   },
   komutlar,
   sec,

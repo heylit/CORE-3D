@@ -40,5 +40,11 @@ bağımsız test oturumu yazmalı. `data-testid`: `plan-ornek`, `plan-ozellik` (
   (üst üste binen yazı) düzeltmeleri bu PR'da yok; ayrı PR'a kaldı.
 - Plan işlerinin parametresi sunucuda değişmez; tornada salt okunur gösterilir.
 
+**2026-12-26, 47d** (kapsam: kullanıcı onayı 14:09 UTC, karar kartı)
+- Plan ekranı kullanıcının STEP parçasını açar: `_plan_yukle.py` (okuma, yön, ham malzeme payları), uçlar `/yukle`,
+  `/{ad}/kurulum`, `/{ad}/gcode/{program}`. Parça yalnız bellekte; geçici dosya okuma bitince silinir.
+- Testler ayrı oturumdan (`test_yukle.py`, `e2e_47d.spec.ts`; commit 153d019). PR 161 gerekir (ofset çökmesi).
+- Kapsam dışı: kendi takım kütüphanesi, başka malzeme, bağlama elemanı, projeye kaydetme, STL.
+
 ## Açık sorular
 _(yok; beşi de önerilerle kapandı)_

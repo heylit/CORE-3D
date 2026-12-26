@@ -39,6 +39,10 @@ HUCRE_TORNA = 0.25
 TORNA_SPINDLE = "M3"
 TORNA_TAKIM_DEGISTIRME = (50.0, 80.0)
 
+# İndirilen G-code'un açıklama satırları (ASCII; GRBL satır sınırı 80)
+ORNEK_TAKIM_NOTU = "ORNEK TAKIM VE KESME VERISI - KENDI TAKIMINIZLA DENETLEYIN"
+DOGRULANMADI_NOTU = "SIMULASYONLA DOGRULANMADI"
+
 # Çakma hacmi sayısal gürültü sınırı [mm³] (SPEC 29 K12: gouge_volume ≤ 1e-9)
 CAKMA_TOL = 1e-9
 
@@ -312,12 +316,30 @@ def _takim_degisimi(plan: MillPlan | TurnPlan) -> int:
     return sum(1 for i, t in enumerate(ids) if i == 0 or t != ids[i - 1])
 
 
-def _gcode(plan: MillPlan | TurnPlan, lib: ToolLibrary) -> list[list[str]]:
-    if _torna_mu(plan):
-        return [plan.gcode(spindle=TORNA_SPINDLE, tool_change=TORNA_TAKIM_DEGISTIRME).splitlines()]
-    from cam.gcode import GRBL
+def _gcode(
+    plan: MillPlan | TurnPlan,
+    lib: ToolLibrary,
+    takim_degistirme: tuple[float, float] | None = None,
+    lehce: str | None = None,
+) -> list[list[str]]:
+    """Program başına satırlar. `lehce` None → freze "grbl", torna "fanuc"; desteklenmeyen → CamError."""
+    from cam.gcode import FANUC, GRBL
 
-    return [p.splitlines() for p in plan.gcode(lib, GRBL, program_no=1)]
+    torna = _torna_mu(plan)
+    lehceler = {"fanuc": None} if torna else {"grbl": GRBL, "fanuc": FANUC}
+    lehce = lehce or next(iter(lehceler))
+    if lehce not in lehceler:
+        raise CamError(f"G-code lehçesi {lehce!r} bu planda yok (geçerli: {', '.join(lehceler)})")
+    if torna:
+        tc = takim_degistirme or TORNA_TAKIM_DEGISTIRME
+        return [plan.gcode(spindle=TORNA_SPINDLE, tool_change=tc).splitlines()]
+    return [p.splitlines() for p in plan.gcode(lib, lehceler[lehce], program_no=1)]
+
+
+def _notlu(satirlar: list[str], notlar: list[str]) -> list[str]:
+    """Açıklama satırları program numarasının (`O....`) altına; numara yoksa başa."""
+    i = next((k + 1 for k, s in enumerate(satirlar[:3]) if re.fullmatch(r"O\d+.*", s)), 0)
+    return [*satirlar[:i], *(f"({n})" for n in notlar), *satirlar[i:]]
 
 
 def plan_json(
@@ -327,6 +349,7 @@ def plan_json(
     kapali: frozenset[int] = frozenset(),
     secenekler: dict[str, Any] | None = None,
     dogrulama: PlanCheck | None = None,
+    takim_degistirme: tuple[float, float] | None = None,
 ) -> dict:
     """`Plan` sözlüğü (SPEC 47 şeması; `islemler` = `summary()` + süre, `gcode` bağlama başına).
 
@@ -362,7 +385,7 @@ def plan_json(
         "takimlar": [_takim(t, t.id not in kapali) for t in lib.tools],
         "secenekler": _secenek_tumu(torna, secenekler),
         "dogrulama": None if dogrulama is None else dogrulama_sozlugu(dogrulama),
-        "gcode": _gcode(plan, lib),
+        "gcode": _gcode(plan, lib, takim_degistirme),
     }
     P["kontroller"] = kontroller(P)
     return P
@@ -666,7 +689,8 @@ class PlanOturumu:
         return plan
 
     def _json(self, plan, dogrulama=None) -> dict:
-        return plan_json(self.girdi.ad, plan, self.girdi.lib, self.kapali, self._etkin(), dogrulama)
+        g = self.girdi
+        return plan_json(g.ad, plan, g.lib, self.kapali, self._etkin(), dogrulama, g.takim_degistirme)
 
     # ---- arayüz
 
@@ -709,6 +733,22 @@ class PlanOturumu:
                 self._dogrulamalar[iz] = pv.verify_mill(plan, self.girdi.part, cell=HUCRE_FREZE)
         return self._json(plan, self._dogrulamalar[iz])
 
+    def gcode(self, program: int, lehce: str | None = None) -> dict:
+        """İndirilecek program: `{dosya, satirlar, dogrulandi}`. Takımların örnek olduğu metinde yazar."""
+        programlar = _gcode(self.plan(), self.girdi.lib, self.girdi.takim_degistirme, lehce)
+        if not 0 <= program < len(programlar):
+            raise CamError(f"'{self.girdi.ad}' planında {program + 1} numaralı program yok")
+        d = self._dogrulamalar.get(self._iz(self.kapali, self.secenekler))
+        tamam = d is not None and bool(d.ok)
+        notlar = [ORNEK_TAKIM_NOTU] + ([] if tamam else [DOGRULANMADI_NOTU])
+        if n := len({u.feature for u in self.plan().unplanned}):
+            notlar.append(f"PLANLANAMAYAN OZELLIK SAYISI: {n}")
+        return {
+            "dosya": f"{self.girdi.ad}-{program + 1}{'' if tamam else '-dogrulanmadi'}.nc",
+            "satirlar": _notlu(programlar[program], notlar),
+            "dogrulandi": tamam,
+        }
+
     def isler(self, bag: int) -> tuple[str, Any]:
         """Bağlama `bag`'ın iş adı ve SPEC 24 `IsTanimi`'si (torna: `TornaIsi`); bilinmeyen → CamError."""
         g, plan = self.girdi, self.plan()
@@ -731,7 +771,7 @@ class PlanOturumu:
                 malzeme=g.malzeme,
                 islemler=islemler,
                 spindle=TORNA_SPINDLE,
-                tool_change=TORNA_TAKIM_DEGISTIRME,
+                tool_change=g.takim_degistirme or TORNA_TAKIM_DEGISTIRME,
                 parca=g.part,
             )
             return ad, tanim

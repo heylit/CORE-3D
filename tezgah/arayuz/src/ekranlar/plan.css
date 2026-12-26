@@ -1,5 +1,8 @@
 /* SPEC 47a — Plan ekranı: özellik satırları, takım anahtarları, fark kartı, işlem şeridi. */
 .p-secim { width: 100%; padding: 8px 10px; border: 1px solid var(--cizgi); border-radius: 8px; background: var(--zemin); color: var(--yazi); font: inherit; text-overflow: ellipsis; }
+.p-yukle { width: 100%; margin-top: 8px; border: 1px dashed var(--silik); background: var(--panel-2); border-radius: 8px; padding: 8px 12px; cursor: pointer; font-weight: 600; }
+.p-yukle:disabled { opacity: .5; cursor: progress; }
+.p-secenek .p-secim { width: auto; max-width: 60%; padding: 4px 8px; }
 .p-aciklama { margin: 8px 0 12px; font-size: 12.5px; color: var(--soluk); }
 .p-liste { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .p-oz {

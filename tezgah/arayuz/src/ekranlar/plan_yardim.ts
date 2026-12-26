@@ -71,3 +71,10 @@ export function farkRozetleri(fark: Fark): Rozet[] {
 export function ozellikSirala<T extends { adres: string; durum: string }>(satirlar: T[]): T[] {
   return [...satirlar.filter((s) => s.durum === "planlanamadi"), ...satirlar.filter((s) => s.durum !== "planlanamadi")];
 }
+
+/** Baytlar → base64 (SPEC 47d yükleme gövdesi). Parça parça: büyük dosyada argüman sınırı aşılmaz. */
+export function base64(b: Uint8Array): string {
+  let s = "";
+  for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000));
+  return btoa(s);
+}

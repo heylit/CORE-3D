@@ -1,8 +1,12 @@
 """
-SPEC 47a — Plan ekranı: A3 `Ekran` kaydı ve `/api/ekran/plan` uçları (ince katman; hesap _plan_kopru'da).
+SPEC 47a / 47d — Plan ekranı: A3 `Ekran` kaydı ve `/api/ekran/plan` uçları (hesap _plan_kopru'da).
 
 Uçlar (öneksiz; kabuk /api/ekran/plan altına bağlar):
     GET  /ornekler            → {"sema": 1, "ornekler": [{ad, tur, aciklama, hazir, neden, parca}]}
+                                yüklenen parçalar da listededir (satırda `kurulum`)
+    POST /yukle               gövde {dosya, icerik (base64 STEP)} → satır; parça yalnız bellekte (SPEC 47d)
+    POST /{ad}/kurulum        gövde {tur?, yon?, yan?, ust?, alt?} → satır; yalnız yüklenen parça
+    GET  /{ad}/gcode/{program}?lehce= → {dosya, satirlar, dogrulandi}
     GET  /{ad}                → Plan
     GET  /{ad}/ag             → ikili parça ağı; parça yoksa 404
     POST /{ad}/ne_olurdu      gövde {takim_kapat?, takim_ac?, secenek?} → {"plan": Plan, "fark": Fark}
@@ -22,13 +26,26 @@ from pydantic import BaseModel
 
 from tezgah.ekranlar import Ekran, is_kaydet
 from tezgah.ekranlar._plan_kopru import SEMA, PlanOturumu, ag_ikili
-from tezgah.ekranlar._plan_ornekler import ACIKLAMA, GEREKTIRIR, KURUCULAR, ORNEKLER, TUR, hazir, ornek
+from tezgah.ekranlar._plan_ornekler import (
+    ACIKLAMA,
+    GEREKTIRIR,
+    KURUCULAR,
+    OCCT_NEDENI,
+    ORNEKLER,
+    TUR,
+    hazir,
+    ornek,
+)
+from tezgah.ekranlar._plan_yukle import EN_BUYUK_BAYT, YuklenenParca, dosya_adi, step_oku
 
 router = APIRouter()
 
 _kilit = threading.RLock()
 _oturumlar: dict[str, PlanOturumu] = {}
 _aglar: dict[str, bytes] = {}
+_yuklenen: dict[str, YuklenenParca] = {}  # yalnız bellekte; en eskisi başta
+_sayac = 0
+EN_COK_PARCA = 5
 
 
 class NeOlurdu(BaseModel):
@@ -41,8 +58,23 @@ class Ac(BaseModel):
     bag: int
 
 
+class Yukle(BaseModel):
+    dosya: str
+    icerik: str
+
+
+class KurulumDegisimi(BaseModel):
+    tur: str | None = None
+    yon: str | None = None
+    yan: float | None = None
+    ust: float | None = None
+    alt: float | None = None
+
+
 def _oturum(ad: str) -> PlanOturumu:
-    """Örneğin oturumu; bilinmeyen örnek → 404, bu kurulumda çalışmayan örnek → 503 (neden metni)."""
+    """Örneğin ya da yüklenen parçanın oturumu; bilinmeyen → 404, çalışmayan örnek → 503."""
+    if ad in _yuklenen:
+        return _oturumlar[ad]
     if ad not in KURUCULAR:
         raise HTTPException(404, f"Bilinmeyen plan örneği: {ad!r}")
     neden = hazir(ad)
@@ -61,7 +93,55 @@ def ornekler() -> dict:
         satir = {"ad": ad, "tur": TUR[ad], "aciklama": ACIKLAMA[ad], "hazir": neden is None, "neden": neden}
         # OCCT istemeyen örnek özellik kaydındandır: parça ağı (/ag) yoktur
         satirlar.append({**satir, "parca": "occt" in GEREKTIRIR[ad]})
+    with _kilit:
+        satirlar += [y.satir() for y in _yuklenen.values()]
     return {"sema": SEMA, "ornekler": satirlar}
+
+
+def _birak(ad: str) -> None:
+    for d in (_yuklenen, _oturumlar, _aglar):
+        d.pop(ad, None)
+
+
+@router.post("/yukle")
+def yukle(g: Yukle) -> dict:
+    """STEP'i okur ve listeye ekler. Plan burada kurulmaz: hatası kurulum değiştirilerek giderilebilir."""
+    global _sayac
+    if importlib.util.find_spec("build123d") is None:
+        raise HTTPException(503, OCCT_NEDENI)
+    if len(g.icerik) * 3 // 4 - g.icerik[-2:].count("=") > EN_BUYUK_BAYT:  # base64'ün taşıdığı bayt
+        raise HTTPException(413, f"Dosya çok büyük: en çok {EN_BUYUK_BAYT // 1024**2} MB")
+    dosya = dosya_adi(g.dosya)
+    with _kilit:
+        y = YuklenenParca(f"parcam_{_sayac + 1}", dosya, step_oku(dosya, g.icerik))
+        _sayac += 1
+        while len(_yuklenen) >= EN_COK_PARCA:
+            _birak(next(iter(_yuklenen)))
+        _yuklenen[y.ad] = y
+        _oturumlar[y.ad] = PlanOturumu(y.girdi)
+        return y.satir()
+
+
+@router.post("/{ad}/kurulum")
+def kurulum(ad: str, g: KurulumDegisimi) -> dict:
+    with _kilit:
+        y = _yuklenen.get(ad)
+        if y is None:
+            raise HTTPException(404, f"Yüklenen parça yok: {ad!r}")
+        eski = _oturumlar[ad]
+        y.degistir(g.model_dump(exclude_none=True))
+        yeni = PlanOturumu(y.girdi)
+        if yeni.girdi.tur == eski.girdi.tur:  # takım ve seçenekler türe özgü
+            yeni.kapali, yeni.secenekler = eski.kapali, eski.secenekler
+        _oturumlar[ad] = yeni
+        _aglar.pop(ad, None)
+        return y.satir()
+
+
+@router.get("/{ad}/gcode/{program}")
+def gcode(ad: str, program: int, lehce: str | None = None) -> dict:
+    with _kilit:
+        return _oturum(ad).gcode(program, lehce)
 
 
 @router.get("/{ad}")
@@ -112,8 +192,12 @@ def _hazir() -> str | None:
 
 
 def _sifirla() -> None:
-    """Bütün örnek oturumlarını başlangıca döndürür (kapalı takım yok, seçenekler örnek varsayılanı)."""
+    """Örnekleri başlangıca döndürür (kapalı takım yok, varsayılan seçenekler); yüklenenleri siler."""
+    global _sayac
     with _kilit:
+        for ad in list(_yuklenen):
+            _birak(ad)
+        _sayac = 0
         _oturumlar.clear()
 
 

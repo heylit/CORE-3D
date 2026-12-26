@@ -25,27 +25,46 @@ export function sayi(v: number, ondalik = 3): string {
   return (Object.is(r, -0) ? 0 : r).toFixed(ondalik);
 }
 
+/** "flans-plakasi" → "flans plakasi"; Model ekranından gelen iş "Modelden: …". */
+export function isAdi(i: IsSatiri): string {
+  const model = i.ornek === null && i.ad.startsWith("model-");
+  const ad = (model ? i.ad.slice(6) : i.ad).replace(/[-_]/g, " ");
+  return model ? `Modelden: ${ad}` : ad;
+}
+
 // --------------------------------------------------------------------- sol: iş + işlem yığını
+
+/** İş seçicinin satırı; `ornek` null ise iş başka bir ekranın çıktısıdır (ör. Model). */
+export interface IsSatiri {
+  ad: string;
+  ornek: number | null;
+}
 
 export function solCiz(
   kap: HTMLElement,
+  isler: IsSatiri[],
+  isSec: (ad: string) => void,
   is: Is,
   nk: Noktalar,
   secili: number,
-  fark: number | null,
+  sureFarki: number | null,
   sec: (i: number) => void,
 ): void {
+  const fark = sureFarki !== null && Math.abs(sureFarki) < 0.05 ? null : sureFarki; // "−0.0 s" yazılmasın
   const s = is.kurulum.stok;
-  const kontrolHata = is.kontroller.filter((k) => k.durum === "hata").length;
+  const kontrolTamam = is.kontroller.filter((k) => k.durum === "tamam").length;
+  const secenekler = isler
+    .map((i) => `<option value="${kacis(i.ad)}"${i.ad === is.ad ? " selected" : ""}>${kacis(isAdi(i))}</option>`)
+    .join("");
   kap.innerHTML = `
     <section class="bolum">
       <h2 class="ust-baslik">İş <span>${kacis(is.kurulum.wcs)}</span></h2>
+      <select class="is-sec" id="isSec" data-testid="is-secici" aria-label="Açık iş">${secenekler}</select>
       <dl class="kv">
-        <dt>Ad</dt><dd>${kacis(is.ad)}</dd>
         <dt>Malzeme</dt><dd>${kacis(is.kurulum.malzeme)}</dd>
         <dt>Stok</dt><dd>${sayi(s.x1 - s.x0, 1)} × ${sayi(s.y1 - s.y0, 1)} × ${sayi(s.z1 - s.z0, 1)} mm</dd>
-        <dt>Hareket</dt><dd>${is.hareketler.length} · ${is.gcode.length} satır</dd>
-        <dt>Kanıt</dt><dd>${is.kontroller.length - kontrolHata}/${is.kontroller.length} tamam</dd>
+        <dt>Program</dt><dd>${is.hareketler.length} hareket · ${is.gcode.length} satır</dd>
+        <dt>Kanıt</dt><dd>${kontrolTamam}/${is.kontroller.length} tamam</dd>
       </dl>
       <div class="cevrim">
         <div><small>Çevrim süresi</small><span class="buyuk" data-test="toplam-sure">${sureYaz(is.sure.toplam)}</span></div>
@@ -58,6 +77,8 @@ export function solCiz(
       <h2 class="ust-baslik">İşlemler <span>${is.islemler.length}</span></h2>
       <div class="islemler" id="islemListe"></div>
     </section>`;
+  const secici = kap.querySelector<HTMLSelectElement>("#isSec")!;
+  secici.addEventListener("change", () => isSec(secici.value));
   const liste = kap.querySelector<HTMLElement>("#islemListe")!;
   for (const isl of is.islemler) {
     const b = document.createElement("button");
@@ -127,6 +148,8 @@ export function mufettisCiz(
   secili: number,
   hata: string | null,
   degistir: (anahtar: string, deger: number) => void,
+  kilit: string | null = null,
+  mesgul = false,
 ): void {
   const isl = is.islemler[secili];
   if (!isl) {
@@ -134,11 +157,13 @@ export function mufettisCiz(
     return;
   }
   const t = isl.takim;
+  const odak = (document.activeElement as HTMLElement | null)?.id; // yeniden çizimde klavye odağı kaybolmasın
   kap.innerHTML = `<section class="bolum">
-      <h2 class="ust-baslik">Müfettiş <span style="color:${islemRengi(isl)}">${kacis(isl.ad)}</span></h2>
+      <h2 class="ust-baslik">${mesgul ? `<span class="hesaplaniyor" role="status">Yeniden hesaplanıyor…</span>` : `Müfettiş <span style="color:${islemRengi(isl)}">${kacis(isl.ad)}</span>`}</h2>
       <div class="takim-kart">${takimSimgesi(t.tur)}<div><b>T${t.T} · ${kacis(t.ad)}</b>
         <span>${kacis(TAKIM_TURU[t.tur] ?? t.tur)} · R ${sayi(t.R, 2)} mm · ${sureYaz(isl.t0)}–${sureYaz(isl.t1)}</span></div></div>
       ${hata ? `<div class="hata-kutu" role="alert"><b>Çekirdek reddetti</b>${kacis(hata)}</div>` : ""}
+      ${kilit ? `<div class="bilgi-kutu">${kacis(kilit)}</div>` : ""}
       <div id="kaydiricilar"></div>
     </section>`;
   const k = kap.querySelector<HTMLElement>("#kaydiricilar")!;
@@ -148,14 +173,20 @@ export function mufettisCiz(
     const d = document.createElement("div");
     d.className = "kaydirici";
     d.innerHTML = `<label for="${kimlik}">${a.ad} <small>(${anahtar})</small></label>
-      <output for="${kimlik}">${deger} ${a.birim}</output>
+      <span class="deger"><input type="number" id="${kimlik}-sayi" data-testid="parametre-sayi" data-anahtar="${anahtar}" min="0" step="any" value="${deger}" aria-label="${a.ad}">${a.birim}</span>
       <input type="range" id="${kimlik}" data-testid="parametre" data-anahtar="${anahtar}" min="${a.min}" max="${Math.max(a.max, deger)}" step="${a.adim}" value="${deger}">`;
-    const girdi = d.querySelector("input")!;
-    const cikti = d.querySelector("output")!;
-    girdi.addEventListener("input", () => (cikti.textContent = `${girdi.value} ${a.birim}`));
+    const girdi = d.querySelector<HTMLInputElement>('input[type="range"]')!;
+    const kutu = d.querySelector<HTMLInputElement>('input[type="number"]')!;
+    girdi.disabled = kutu.disabled = kilit !== null;
+    girdi.addEventListener("input", () => (kutu.value = girdi.value));
     girdi.addEventListener("change", () => degistir(anahtar, Number(girdi.value)));
+    kutu.addEventListener("change", () => {
+      if (kutu.value.trim() === "" || !Number.isFinite(kutu.valueAsNumber)) kutu.value = String(deger);
+      else if (kutu.valueAsNumber !== deger) degistir(anahtar, kutu.valueAsNumber);
+    });
     k.appendChild(d);
   }
+  if (odak) document.getElementById(odak)?.focus({ preventScroll: true });
 }
 
 // --------------------------------------------------------------------- G-code
@@ -169,6 +200,8 @@ export class GcodePaneli {
     private kap: HTMLElement,
     private ustune: (satir: number) => void,
     private tikla: (satir: number) => void,
+    /** Listenin üstündeki araç çubuğu (indir, kopyala). */
+    private arac: (is: Is) => HTMLElement,
   ) {}
 
   kur(is: Is): void {
@@ -203,7 +236,7 @@ export class GcodePaneli {
       const d = (e.target as HTMLElement).closest<HTMLElement>("[data-satir]");
       if (d) this.tikla(Number(d.dataset.satir));
     });
-    this.kap.replaceChildren(g);
+    this.kap.replaceChildren(this.arac(is), g);
     this.etkin = -1;
   }
 
@@ -232,7 +265,7 @@ export function kanitlarCiz(kap: HTMLElement, kontroller: Kontrol[]): void {
     .map(
       (k) => `<div class="kanit" data-kimlik="${kacis(k.kimlik)}" data-durum="${k.durum}">
         <span class="ik ${k.durum}">${ik[k.durum]}</span><b>${kacis(k.baslik)}</b>
-        <span class="d">${k.deger === null ? "—" : typeof k.deger === "number" ? `${sayi(k.deger, 4)} ${kacis(k.birim)}` : kacis(String(k.deger))}</span>
+        <span class="d">${k.deger === null ? "—" : typeof k.deger === "number" ? `${sayi(k.deger, Number.isInteger(k.deger) ? 0 : 4)} ${kacis(k.birim)}` : kacis(String(k.deger))}</span>
         <span class="a">${kacis(k.aciklama)} · <em>${kacis(k.spec)}</em></span></div>`,
     )
     .join("")}</div>

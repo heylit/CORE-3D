@@ -23,6 +23,7 @@ from collections import OrderedDict
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from pathlib import Path
+from urllib.parse import unquote
 
 from fastapi import APIRouter, FastAPI, HTTPException, Request
 from fastapi.exception_handlers import http_exception_handler
@@ -436,8 +437,10 @@ class Kabuk:
 
     def ac(self, yol: str | Path) -> None:
         with self._kilit:
-            P = Path(yol)
-            self._yukle(pj.ac(yol), str(yol))
+            P = Path(yol).expanduser()
+            if not P.is_absolute() and not P.exists():
+                P = VARSAYILAN_KLASOR / P  # kaydet() yalnız adı bu klasöre yazar
+            self._yukle(pj.ac(P), str(P))
             self._kaynak_ozet = hashlib.sha256(P.read_bytes()).hexdigest()
             self._kurtarma_oner(P)
 
@@ -812,7 +815,8 @@ def kur(app: FastAPI) -> None:
         if not 200 <= yanit.status_code < 300:
             return yanit
         yol = istek.url.path
-        etiket = istek.headers.get(ETIKET_BASLIGI) or f"{istek.method} {yol}"
+        # Ön yüz etiketi URI kodlu yollar (başlıklar Latin-1 olmalı, etiket Türkçe).
+        etiket = unquote(istek.headers.get(ETIKET_BASLIGI, "")) or f"{istek.method} {yol}"
         ekran = None
         if yol.startswith("/api/ekran/"):
             ekran = yol.removeprefix("/api/ekran/").split("/", 1)[0] or None

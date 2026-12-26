@@ -23,7 +23,7 @@ import pytest
 
 from cam.gcode import FANUC, GRBL, DrillOp, write
 from cam.model import Move, MoveType, Tool, ToolKind, Toolpath
-from tests.reference.gcode_check import compare, expected, safety
+from tests.reference.gcode_check import compare, expected, safety, yarim_yaylar
 from tests.reference.gcode_ref import Canon, RefError, RefMachine, run
 
 G0, G1, G2, G3 = MoveType.RAPID, MoveType.LINEAR, MoveType.ARC_CW, MoveType.ARC_CCW
@@ -33,6 +33,12 @@ DIALECTS = [pytest.param(GRBL, id="GRBL"), pytest.param(FANUC, id="Fanuc")]
 T1 = Tool(1, "freze6", ToolKind.FLAT, D=6.0, flute_length=20.0)
 T2 = Tool(2, "matkap5", ToolKind.DRILL, D=5.0, flute_length=40.0)
 T3 = Tool(3, "freze10", ToolKind.FLAT, D=10.0, flute_length=30.0)
+
+
+def beklenen(ops, d) -> list[Canon]:
+    """Modelin hareketleri; GRBL'de tam daire iki yarım yay."""
+    exp = expected(ops, d.peck_clearance)
+    return yarim_yaylar(exp) if d.name == "GRBL" else exp
 
 
 def machine(d) -> RefMachine:
@@ -149,7 +155,7 @@ def test_machine_motion_matches_model(d):
     """Yazılan programı bağımsız yorumlayıcı yürütünce kesme hareketleri modelle aynı."""
     ops = retracted_job()
     tr = machine(d).run(write(ops, d))
-    errs = compare(expected(ops, d.peck_clearance), tr.moves)
+    errs = compare(beklenen(ops, d), tr.moves)
     assert not errs, "\n".join(errs)
 
 
@@ -158,7 +164,7 @@ def test_dialects_cut_the_same_path():
     ops = retracted_job()
     g = machine(GRBL).run(write(ops, GRBL)).moves
     f = machine(FANUC).run(write(ops, FANUC)).moves
-    errs = compare(g, f)
+    errs = compare(g, yarim_yaylar(f))  # GRBL: tam daire iki yarım yay
     assert not errs, "\n".join(errs)
 
 
@@ -211,7 +217,7 @@ def _random_job(seed: int) -> list[Toolpath]:
 def test_random_paths_match_model(d, seed):
     ops = _random_job(seed)
     tr = machine(d).run(write(ops, d))
-    errs = compare(expected(ops, d.peck_clearance), tr.moves)
+    errs = compare(beklenen(ops, d), tr.moves)
     assert not errs, "\n".join(errs[:20])
 
 
@@ -352,6 +358,6 @@ def test_linuxcnc_rs274_agrees_with_model(d, tmp_path):
     ops = [contour(), pocket(), spot(), finish()] if d is FANUC else retracted_job()
     moves = rs274_moves(write(ops, d), tmp_path)
     # rs274 takım/devir durumunu bu bağdaştırıcıda izlemiyoruz: o farklar atlanır
-    errs = compare(expected(ops, d.peck_clearance), moves)
+    errs = compare(beklenen(ops, d), moves)
     errs = [e for e in errs if "takım" not in e and "devir" not in e]
     assert not errs, "\n".join(errs[:20])

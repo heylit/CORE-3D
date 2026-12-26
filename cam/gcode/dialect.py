@@ -12,6 +12,8 @@ GRBL 1.1'de G43 yok (yalnız G43.1); takım boyu operatörün Z sıfırlamasına
 `rigid_tap` (SPEC 04b): 'm29' → G84'ten önce `M29 S<rpm>` (Fanuc); 'g84' → G84 doğrudan rijit (Haas);
 '' → bu dil kılavuz çekemez (GRBL: eşzamanlı iş mili yok).
 `dwell_ms`: G82 `P` tam sayı milisaniye (Fanuc `P500`); değilse ondalıklı saniye (Haas `P0.5`).
+`full_circle`: tam daire tek blokta (X Y'siz `G2 I J`) yazılabilir mi. GRBL 1.1 bunu reddeder (hata 26 / 32),
+X Y yazılsa da küçük daireyi float32 yuvarlamasıyla atlayabilir; orada iki yarım yay yazılır.
 `header` satırlarında `{program_no}` yer tutucusu `write(..., program_no)` ile doldurulur.
 """
 
@@ -37,6 +39,7 @@ class Dialect:
     h_digits: int = 1  # H numarası en az hane
     rigid_tap: str = ""  # 'm29' | 'g84' | '' (yukarıya bakınız)
     dwell_ms: bool = False  # G82 P milisaniye mi
+    full_circle: bool = True  # tam daire tek yay bloğu mu (değilse iki yarım yay)
 
 
 GRBL = Dialect(
@@ -50,6 +53,7 @@ GRBL = Dialect(
     tool_change="M0",
     canned_cycles=False,
     peck_clearance=0.5,
+    full_circle=False,
 )
 
 FANUC = Dialect(

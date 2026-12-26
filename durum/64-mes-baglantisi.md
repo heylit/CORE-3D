@@ -3,7 +3,8 @@
 Dal: `claude/project-thread-nkn98y` · Oturum: bulut
 
 ## Sıradaki adım
-CI yeşilse birleştirme. SPEC 58 birleşince `sure` / `maliyet` uçlarının bağlanması (şimdi 503).
+Ayrı test oturumu: `sure.t_parca_s`'nin SPEC 58 `maliyet(n=adet).t_parca_s` ile eşitliği (K4), geçerli ücret dosyasıyla
+200 yanıtları ve gönderim sonrası değişen işte 409. Bugünkü testler yalnız 200 / 422'yi sınıyor.
 
 ## Test durumu
 | Tarih | Geçen | Kalan | Not |
@@ -12,6 +13,12 @@ CI yeşilse birleştirme. SPEC 58 birleşince `sure` / `maliyet` uçlarının ba
 | 2026-10-18 | 48 | 0 | testler ayrı oturumda (`2087edf` + düzeltme `65e6eac`, cherry-pick); kod commit'i testlere dokunmadı |
 
 ## Son oturum
+**2026-12-26 — SPEC 58 bağlantısı (PR #139)**
+- `sure` ve `maliyet` artık 503 vermiyor; ücretler `yerel_parcalar/atolye-ucretleri.json`'dan, yoksa 422 ve SPEC 58'in
+  mesajı. `sure` yalnız `varsayilan_sureler` ister. Malzeme, iş emrinin `malzeme_id`'siyle yerleşik kütüphaneden.
+- Süre SPEC 05 modelinden (iş föyü); SPEC 72 zaman profili ve SPEC 59 aşınması henüz bağlı değil, `uyarilar`'da yazar.
+- `gonderildi` iş emrinin bağlı işi sonradan değiştiyse 409: sayı gönderilen programa ait olmazdı.
+
 **2026-12-26 — Heidenhain blok numarası**
 - PR 167 `CYCL DEF 247`'yi `~` ile iki satıra böldü; MES satırı eklenince yapılan yeniden numaralama satırları saydığı için
   8 test düşüyordu. Artık yalnız numaralı bloklar sayılır.

@@ -2,20 +2,26 @@
 SPEC 64 §3 — MES uçları: /api/mes/v1/... (A3'te sayfasız "mes" ekranının kur kancasıyla bağlanır).
 
 Hatalar: bilinmeyen kayıt 404, durum çakışması 409, şema dışı gövde 422 (pydantic), çekirdek hataları 422
-(kabuğun SPEC 24 işleyicisi), depo dosyası bozuk 503, SPEC 58 yokken sure / maliyet 503. Hiçbir uç 500 vermez.
+(kabuğun SPEC 24 işleyicisi; ücret dosyası yoksa sure / maliyet dahil), depo dosyası bozuk 503. Hiçbir uç
+500 vermez.
 """
 
 from __future__ import annotations
 
 import hashlib
 import importlib.metadata
-import importlib.util
+from collections.abc import Iterator
+from contextlib import contextmanager
+from dataclasses import asdict
 from pathlib import Path as Yol
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Path, Query
 from fastapi.responses import HTMLResponse, PlainTextResponse
 
+from atolye import maliyet as spec58
+from core.model import ModelError
+from malzeme.kutuphane import kutuphane
 from tezgah.mes import depo
 from tezgah.mes.sema import (
     MES_ID_DESENI,
@@ -104,22 +110,51 @@ def takimlar(mes_id: MesId) -> list[Takim]:
         return depo.takim_listesi(_guncel(), mes_id)
 
 
-def _spec58(mes_id: str) -> None:
+def _hesap(mes_id: str) -> depo.MaliyetGirdisi:
     with depo.kilit:
-        depo.al(_guncel(), mes_id)  # bilinmeyen → 404 önce
-    if importlib.util.find_spec("atolye.maliyet") is None:
-        raise depo.MesYokBagimlilik("Süre ve maliyet SPEC 58'e (atolye.maliyet) dayanır; bu kurulumda yok")
-    raise depo.MesYokBagimlilik("SPEC 58 bağlantısı bu sürümde henüz yok (durum/64-mes-baglantisi.md)")
+        return depo.maliyet_girdisi(_guncel(), mes_id)
 
 
+@contextmanager
+def _spec58_hatasi() -> Iterator[None]:
+    """malzeme.model.ModelError çekirdeğinkinden ayrı sınıf; 422 işleyicisi yalnız çekirdeğinkini tanır."""
+    try:
+        yield
+    except spec58.ModelError as e:
+        raise ModelError(str(e)) from e
+
+
+# sure / maliyet: docstring yok, çünkü OpenAPI anlık görüntüsüne girer (docs/mes-openapi-v1.json, K1).
+# Süre SPEC 58 §1, n = adet: maliyet(...).t_parca_s ile aynı toplam, ama fiyat ve saat ücreti gerektirmez.
 @router.get("/is-emirleri/{mes_id}/sure")
 def sure(mes_id: MesId) -> Sure:
-    _spec58(mes_id)
+    g = _hesap(mes_id)
+    with _spec58_hatasi():
+        varsayilan = spec58.ucretleri_oku().varsayilan_sureler
+    eksik = [ad for ad in ("yukle_s", "hazirlik_s") if ad not in varsayilan]
+    if eksik:
+        raise ModelError(f"Varsayılan süre yok: {spec58.VARSAYILAN_YOL} → varsayilan_sureler.{eksik[0]}")
+    B = len(g.foy.setups)
+    t_isleme = float(sum(s.time for s in g.foy.setups))
+    t_yukle, t_hazirlik = B * varsayilan["yukle_s"], B * varsayilan["hazirlik_s"]
+    return Sure(
+        t_isleme_s=t_isleme,
+        t_yukle_s=t_yukle,
+        t_hazirlik_s=t_hazirlik,
+        t_parca_s=t_isleme + t_yukle + t_hazirlik / g.is_emri.adet,
+    )
 
 
 @router.get("/is-emirleri/{mes_id}/maliyet")
 def maliyet(mes_id: MesId) -> Maliyet:
-    _spec58(mes_id)
+    g = _hesap(mes_id)
+    if g.is_emri.malzeme_id is None:
+        raise ModelError(f"İş emri {mes_id}: malzeme_id boş; maliyet için malzeme gerekli")
+    with _spec58_hatasi():
+        ucretler = spec58.ucretleri_oku()
+        malz = kutuphane().get(g.is_emri.malzeme_id)
+        m = spec58.maliyet(g.foy, [g.profil] * len(g.foy.setups), g.stok, malz, ucretler, g.is_emri.adet)
+    return Maliyet.model_validate(asdict(m))
 
 
 @router.get("/is-emirleri/{mes_id}/is-foyu.html", response_class=HTMLResponse)

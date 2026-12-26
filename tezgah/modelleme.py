@@ -27,7 +27,7 @@ from geometry.extrude import extrude, extrude_add, extrude_cut
 from geometry.features import hole
 from geometry.holes import counterbore_hole, countersink_hole, inclined_hole, tapped_hole
 from geometry.part import GeometryError, Part
-from sketch.model import Plane, Sketch, SketchError, SketchRegion
+from sketch.model import Plane, Seg, SegArc, SegLine, Sketch, SketchError, SketchRegion
 from sketch.regions import area, regions
 from sketch.solver import solve
 from tezgah.ifade import IfadeError, degerlendir, parametreleri_coz
@@ -53,7 +53,11 @@ class AdimRaporu:
 
 @dataclass
 class Kesim:
-    """Tasarım niyeti kaydı ("Tezgah'a gönder" için): bir kes adımının bölgeleri ve düzlemi."""
+    """Tasarım niyeti kaydı ("Tezgah'a gönder" için): bir kes adımının bölgeleri ve düzlemi.
+
+    Kesim −plane.normal yönündedir. "geri" kesimde plane eskiz düzleminin ters yüzüdür, bölgeler de onun
+    uv'sindedir; plane.to_world(uv) iki yönde de eskizdeki dünya noktasını verir.
+    """
 
     kimlik: str
     bolgeler: tuple[SketchRegion, ...]
@@ -83,6 +87,30 @@ def _kontrol(kimlik: str, baslik: str, deger, birim: str, durum: str, aciklama: 
         "aciklama": aciklama,
         "spec": spec,
     }
+
+
+def _ters_duzlem(pl: Plane) -> Plane:
+    """Düzlemin öbür yüzü: normal −n, xdir aynı; ydir = normal × xdir olduğundan v ekseni de ters döner."""
+    return Plane(pl.origin, -pl.normal, pl.xdir)
+
+
+def _ayna_v(r: SketchRegion) -> SketchRegion:
+    """Bölgenin _ters_duzlem'deki karşılığı: (u, v) → (u, −v). Dünya noktaları aynı kalır.
+
+    Ayna dönüş yönünü çevirir; döngü ters sırayla gezilerek dış CCW, delikler CW korunur. Ters gezilen yayda
+    ccw iki kez çevrilir (ayna ve ters gezme), yani değişmez.
+    """
+    m = np.array([1.0, -1.0])
+
+    def kenar(s: Seg) -> Seg:
+        if isinstance(s, SegLine):
+            return SegLine(m * s.p1, m * s.p0, s.src)
+        return SegArc(m * s.center, s.r, m * s.end, m * s.start, s.ccw, s.src)
+
+    def dongu(d: tuple[Seg, ...]) -> tuple[Seg, ...]:
+        return tuple(kenar(s) for s in reversed(d))
+
+    return SketchRegion(dongu(r.outer), tuple(dongu(h) for h in r.holes))
 
 
 class _Kurulum:
@@ -200,7 +228,7 @@ class _Kurulum:
             if yon == "simetrik":
                 raise GeometryError("'kes' adımında simetrik yön yok")
             if yon == "geri":
-                pl = Plane(pl.origin, -pl.normal, pl.xdir)
+                pl, bol = _ters_duzlem(pl), [_ayna_v(b) for b in bol]
             if bitis not in ("mesafe", "boydan_boya"):
                 raise GeometryError(f"Bilinmeyen bitiş: {bitis!r}")
             self.parca = extrude_cut(self.parca, bol, pl, d)

@@ -66,6 +66,9 @@ class PlanGirdisi:
 # ---------------------------------------------------------------- SPEC 29 Ek A takımları
 
 
+UC_ACISI = 118.0  # matkap uç açısı [derece], Ek A tablosunda yok (genel amaçlı HSS)
+
+
 def _freze(id: int, ad: str, kind: ToolKind, D: float, L: float, z: int, **cd) -> Tool:
     return Tool(
         id=id,
@@ -76,6 +79,7 @@ def _freze(id: int, ad: str, kind: ToolKind, D: float, L: float, z: int, **cd) -
         flutes=z,
         stickout=L + 10.0,
         holder=TUTUCU,
+        tip_angle=UC_ACISI if kind is ToolKind.DRILL else None,
         cutting={MALZEME: CuttingData(**cd)},
     )
 

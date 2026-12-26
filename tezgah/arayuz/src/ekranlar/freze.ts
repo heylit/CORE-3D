@@ -10,6 +10,7 @@ import { sureYaz } from "../serit";
 import type { Is, Nokta3, Noktalar, SimVeri } from "../tipler";
 import { hareketKonum } from "../yol";
 import { idxAt } from "../zaman";
+import { gonderPenceresi } from "./gonder";
 import type { EkranModulu, Kabuk, Komut } from "./tip";
 
 const AD = "freze";
@@ -355,7 +356,14 @@ function gcodeMetni(is: Is): string {
   return `${is.gcode.map((s) => s.metin).join("\n")}\n`;
 }
 
-/** G-code listesinin üstündeki indir / kopyala çubuğu. */
+/** SPEC 63: açık işi tezgâhın klasörüne gönderme penceresi. */
+function tezgahaGonder(): void {
+  if (!D.is || D.mesgul) return; // hesap sürerken eski program gönderilmesin
+  oynat(false);
+  gonderPenceresi(D.ad, isAdi(D.isler.find((i) => i.ad === D.ad) ?? { ad: D.ad, ornek: 0 }), kabuk().api);
+}
+
+/** G-code listesinin üstündeki gönder / indir / kopyala çubuğu. */
 function gcodeCubugu(is: Is): HTMLElement {
   const kap = document.createElement("div");
   kap.className = "gc-arac";
@@ -399,7 +407,9 @@ function gcodeCubugu(is: Is): HTMLElement {
     }
     window.setTimeout(() => (kopyala.textContent = "Kopyala"), 2000);
   });
-  kap.append(indir, kopyala, not);
+  const gonder = dugme("Tezgâha gönder…", "gcode-gonder", tezgahaGonder);
+  gonder.classList.add("birincil");
+  kap.append(gonder, indir, kopyala, not);
   return kap;
 }
 
@@ -508,6 +518,7 @@ function komutlar(): Komut[] {
     { kimlik: "freze.katman.islem", baslik: "Katman: işlem", anahtar_kelimeler: ["yüzey işlem rengiyle"], calistir: () => katmanSec("islem") },
     { kimlik: "freze.katman.yuk", baslik: "Katman: takım yükü", anahtar_kelimeler: ["talaş kaldırma hızı"], calistir: () => katmanSec("yuk") },
     { kimlik: "freze.gcode", baslik: "G-code", anahtar_kelimeler: ["sekme"], calistir: () => sekmeSec("gcode") },
+    { kimlik: "freze.gonder", baslik: "Tezgâha gönder", anahtar_kelimeler: ["dnc", "usb", "program yolla"], calistir: tezgahaGonder },
     { kimlik: "freze.kanit", baslik: "Kanıtlar", anahtar_kelimeler: ["sekme"], calistir: () => sekmeSec("kanit") },
     ...is.islemler.map((i) => ({
       kimlik: `freze.islem.${i.i}`,

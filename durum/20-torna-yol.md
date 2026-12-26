@@ -19,5 +19,12 @@ PR'ın CI'ı yeşile dönünce kullanıcı birleştirme kararı (proje sohbeti).
 - Testler ayrı oturumda (dal `claude/project-thread-eqye5s`, commit `48aa5f1`) yazıldı, cherry-pick edildi; kod ayrı commit'te.
 - `cam/model.py` değişikliği gerekmedi: Ek 2'deki `LatheTool`, `CylinderStock`, `Plane.ZX`, `FeedMode.PER_REV`, `css` yeterli.
 
+**2026-12-26 (simülatör doğrulaması)**
+- Torna G-code'u LinuxCNC `rs274` + `tests/reference/torna_sim.py` ile yürütüldü: alın, kaba, finiş, kanal, girinti,
+  delme, iç tornalama ve `plan_turn` temiz.
+- Hata: `thread()` `x0` ham yarıçaptan farklıyken çapraz `G0` üretiyordu, `write_lathe` reddediyordu. Düzeltme ayrı
+  oturumda (dal `claude/project-thread-9bqovv`), testi `tests/reference/test_torna_dis_sim.py`.
+- Kapsanmayan: G32 hızlanma boyu, ayna / tutucu çarpışması. Simülatör sonucu tezgâh doğrulaması değildir.
+
 ## Açık sorular
 _(yok)_

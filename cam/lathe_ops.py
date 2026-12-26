@@ -493,11 +493,14 @@ def thread(
     top = xf + cut.clearance + r
     b = _start(fr, tool, tip, cut)
     b.feed = pitch
-    for hi in hs:
-        dz = s * hi * tan_half if infeed == "yanak" else 0.0
+    dzs = [s * hi * tan_half if infeed == "yanak" else 0.0 for hi in hs]
+    # x0 ham yarıçaptan farklıysa top ≠ fr.xs: çapraz G0 olmasın diye önce güvenli yarıçapta z, sonra x
+    b.rapid(z_start + dzs[0], fr.xs)
+    for hi, dz in zip(hs, dzs, strict=True):
         cx = xf - hi + r
         b.rapid(z_start + dz, top)
         b.rapid(z_start + dz, cx)
         b.line(z_end + dz, cx, pitch)
         b.rapid(z_end + dz, top)
+    b.rapid(b.pos[0], fr.xs)
     return _finish_tp(name, tool, cut, fr, b)

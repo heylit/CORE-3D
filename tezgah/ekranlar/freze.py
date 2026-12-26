@@ -1,8 +1,9 @@
 """
 A3 — freze ekranı (SPEC 24'ün ilk ekranı). Uçları SPEC 24'ün `/api/isler`, `/api/is/{ad}/...` uçlarıdır;
-onlar kabuğun iş deposu uçları olarak kalır (`tezgah/depo.py`). Ekranın kendi ucu (/api/ekran/freze):
+onlar kabuğun iş deposu uçları olarak kalır (`tezgah/depo.py`). Ekranın uçları (/api/ekran/freze):
     GET /isler → {"sema", "isler": [{"ad", "ornek"}]}; "ornek" = işin "isler" bölümündeki sırası, dinamik
                  işte null (parametreleri değiştirilemez: iş başka bir ekranın çıktısıdır).
+Tezgâha gönderme uçları (SPEC 63 K8) `_gonder.py`'dedir.
 
 Bölüm "isler": örnek işlerin işlem başına parametreleri. Dinamik işler (is_kaydet) çekirdek çıktısıdır,
 proje dosyasına girmez.
@@ -15,9 +16,10 @@ from collections.abc import Mapping
 from fastapi import APIRouter
 
 from tezgah import SEMA, depo, kopru
-from tezgah.ekranlar import Ekran
+from tezgah.ekranlar import Ekran, _gonder
 
 router = APIRouter()
+router.include_router(_gonder.router)
 
 
 @router.get("/isler")

@@ -208,7 +208,7 @@ def _ciktilar(e: IsEmri, is_adi: str) -> dict:
     """Bağlı işten program (MES satırıyla), föy HTML'i ve takım listesi (dondurulacak hâl)."""
     from atolye.html import render_html
     from atolye.is_foyu import build_job_sheet
-    from cam.model import ToolLibrary
+    from cam.model import ToolLibrary, Toolpath
     from cam.post import dialect_for, post
     from tezgah import depo as is_deposu
 
@@ -247,10 +247,10 @@ def _ciktilar(e: IsEmri, is_adi: str) -> dict:
     uyarilar = []
     if importlib.util.find_spec("atolye.dnc") is not None:  # SPEC 63 Ö1–Ö5
         from atolye import dnc
-        from cam.model import Toolpath
         from tezgah import kopru
 
-        yollar = [op for op in ops if isinstance(op, Toolpath)]
+        # Ö2 programın her hareketini arar: delik işlemi de açılımıyla, programı yazan lehçede verilir.
+        yollar = [op if isinstance(op, Toolpath) else op.to_toolpath(dialect_for(m)) for op in ops]
         uyarilar = list(dnc.denetle(metin, m, yollar, kopru.kontroller(tanim)))
     return {"program": metin, "foy": render_html(foy), "takimlar": satirlar, "uyarilar": uyarilar}
 

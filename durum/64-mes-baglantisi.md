@@ -12,6 +12,12 @@ CI yeşilse birleştirme. SPEC 58 birleşince `sure` / `maliyet` uçlarının ba
 | 2026-10-18 | 48 | 0 | testler ayrı oturumda (`2087edf` + düzeltme `65e6eac`, cherry-pick); kod commit'i testlere dokunmadı |
 
 ## Son oturum
+**2026-12-26 — SPEC 63 ile uyum**
+- `hazirla` delik işlemlerini `dnc.denetle`'ye vermiyordu; SPEC 63 (PR 130) birleşince Ö2 her delikli işi
+  reddediyordu (16 test). Şimdi delik işlemi `to_toolpath` açılımıyla, profilin lehçesinde verilir.
+- Açık: `gonder` dosyayı kontrolör biçimine çevirir (`%`, O numarası, PGM adı), kayıttaki özet ham programınkinden
+  farklı olur. Gerçek `gonder` ile denendi: Sinumerik `gonderildi` oluyor, Fanuc / Haas ve Heidenhain `hazir`'da kalıyor (K6).
+
 **2026-10-18 — kod**
 - `depo.py`: dosya her işlemde okunur ve atomik yazılır (geçici dosya + fsync + `os.replace`); bir PUT bir
   `degisiklik`. Yeni revizyonda eskisi aynı numarayla `iptal`. Program = `post(..., program_no=1)` + POST yorumunun

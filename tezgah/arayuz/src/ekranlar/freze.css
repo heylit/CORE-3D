@@ -1,0 +1,16 @@
+/* Freze: iş seçici, sayı girişli parametreler, G-code araç çubuğu. */
+.is-sec { width: 100%; background: var(--zemin); color: var(--yazi); border: 1px solid var(--cizgi); border-radius: 7px; padding: 7px 9px; font: inherit; font-weight: 600; margin-bottom: 12px; }
+.kaydirici .deger { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--soluk); }
+.kaydirici input[type="number"] {
+  grid-column: auto; width: 78px; background: var(--zemin); border: 1px solid var(--cizgi); border-radius: 5px; padding: 2px 6px;
+  font: 600 13px var(--mono); text-align: right; font-variant-numeric: tabular-nums;
+}
+.kaydirici input:disabled { opacity: .55; }
+.hesaplaniyor { font: 600 12px var(--govde); letter-spacing: 0; text-transform: none; color: var(--pirinc); }
+.bilgi-kutu { border: 1px solid var(--cizgi); border-left: 4px solid var(--camgobegi); border-radius: 8px; padding: 8px 10px; font-size: 12.5px; margin-bottom: 12px; color: var(--soluk); }
+.bilgi-kutu a { color: var(--camgobegi); }
+.gc-arac { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 14px; background: var(--panel); border-bottom: 1px solid var(--cizgi); }
+.gc-arac .dugme { padding: 5px 11px; font-size: 13px; }
+.gc-arac p { flex-basis: 100%; margin: 0; font-size: 12px; color: var(--soluk); }
+.gc-arac p.hata { color: var(--hata); }
+.uyari-kutu.uyari { border-color: var(--uyari); }

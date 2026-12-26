@@ -38,5 +38,5 @@ CI yeşil olunca PR #40 birleştirilir (kullanıcı: "Yeşilse birleştir").
 - Playwright yerel çalıştırma: `TEZGAH_PYTHON` ve `TEZGAH_CHROMIUM` ortam değişkenleri.
 
 ## Açık sorular
-- `model.e2e.spec.ts` K12, parametre değişikliğinden sonra Ctrl Z ile geçmiş şeridinin n−1 olmasını bekliyor; SPEC 37
-  Karar 1'e göre Ctrl Z proje geneli son değişikliği geri alır. Hangisinin geçerli olduğu kullanıcıya soruldu.
+- Yok. Karar (kullanıcı, 2026-12-26): Model'de Ctrl Z proje geneli son değişikliği (parametre dahil) geri alır.
+  `model.e2e.spec.ts` K12 hâlâ n−1 bekliyor; ayrı test oturumu güncelleyecek.

@@ -3,6 +3,7 @@
 // A3: kendi çizicisi yok; kabuğun sahnesinde "montaj" katmanına çizer.
 
 import * as THREE from "three";
+import { toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
 import type { Sahne } from "./sahne";
 import type { Mat4, Serbestlik } from "./sira";
@@ -15,8 +16,8 @@ function agGeometri(ag: Ag): THREE.BufferGeometry {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute("position", new THREE.BufferAttribute(ag.V, 3));
   geo.setIndex(new THREE.BufferAttribute(ag.F, 1));
-  geo.computeVertexNormals();
-  return geo;
+  // Köşeler yüzler arasında paylaşılır: 30°'den keskin kenarda normal bölünmezse düz yüzler gölgeli görünür.
+  return toCreasedNormals(geo, Math.PI / 6);
 }
 
 export const matris = (T: Mat4) =>

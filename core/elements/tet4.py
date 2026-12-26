@@ -133,3 +133,45 @@ def me(element: Element, model: Model, lumped: bool = False) -> np.ndarray:
     if lumped:
         return m / 4.0 * np.eye(12)
     return np.kron(m / 20.0 * (np.ones((4, 4)) + np.eye(4)), np.eye(3))
+
+
+def kg(element: Element, model: Model, sigma0: np.ndarray) -> np.ndarray:
+    """Geometrik rijitlik (12 x 12): Kg_e = V Gᵀ Ŝ G, Ŝ = diag(S, S, S) (specs/68a-burkulma.md).
+
+    sigma0: (6,) Voigt [xx, yy, zz, xy, xz, yz] [MPa], eleman içinde sabit. DOF sırası ke ile aynı.
+    Düğüm a, b ve yön i, k için Kg[3a+i, 3b+k] = V δ_ik (∇N_a · S ∇N_b), yani V · (GᵀSG) ⊗ I₃.
+    """
+    s = np.asarray(sigma0, dtype=float)
+    if s.shape != (6,):
+        raise ModelError(f"Eleman {element.id}: tet4 kg için sigma0 (6,) Voigt olmalı (biçim {s.shape})")
+    V, G = _hacim_ve_gradyan(element, model)
+    S = np.array([[s[0], s[3], s[4]], [s[3], s[1], s[5]], [s[4], s[5], s[2]]])
+    H = G.T @ S @ G  # (4 x 4): ∇N_a · S ∇N_b
+    k = V * np.kron(0.5 * (H + H.T), np.eye(3))
+    return k
+
+
+def kt(element: Element, model: Model, k: float) -> np.ndarray:
+    """Isıl iletkenlik matrisi kt = k V Bᵀ B (4 x 4), B sütunları ∇N_a (SPEC 56).
+
+    Düğüm başına bir sıcaklık serbestliği, element.nodes sırasında. k ≤ 0 veya sonlu değil → ModelError.
+    """
+    if not (np.isfinite(k) and k > 0.0):
+        raise ModelError(f"Eleman {element.id}: ısıl iletkenlik k > 0 olmalı (k={k})")
+    V, G = _hacim_ve_gradyan(element, model)
+    k_e = k * V * G.T @ G
+    return 0.5 * (k_e + k_e.T)
+
+
+def ct(element: Element, model: Model, rho_cp: float, lumped: bool = False) -> np.ndarray:
+    """Isıl kapasite matrisi (4 x 4): tutarlı ρcp V/20 (1 + δ_ab), topaklı ρcp V/4 I (SPEC 68b).
+
+    SPEC 45 kütle matrisinin skaler hâli. rho_cp ≤ 0 veya sonlu değil → ModelError.
+    """
+    if not (np.isfinite(rho_cp) and rho_cp > 0.0):
+        raise ModelError(f"Eleman {element.id}: ısıl kapasite ρ·cp > 0 olmalı (rho_cp={rho_cp})")
+    V, _ = _hacim_ve_gradyan(element, model)
+    c = rho_cp * V
+    if lumped:
+        return c / 4.0 * np.eye(4)
+    return c / 20.0 * (np.ones((4, 4)) + np.eye(4))

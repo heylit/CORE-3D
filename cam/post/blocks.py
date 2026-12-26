@@ -56,23 +56,38 @@ class MachineZ:
 
 
 @dataclass(frozen=True)
+class Doner:
+    """Döner eksen sözcüğü (SPEC 51): ad (A/B/C), açı [derece]; `sonsuz` → sınırsız (modulo) eksen."""
+
+    ad: str
+    aci: float
+    sonsuz: bool = False
+
+
+@dataclass(frozen=True)
 class Rapid:
-    """G0. Eksen `None` → değişmedi. `g43_h` verilirse satır `G0 G43 X Y Z H<n>` (Fanuc/Haas)."""
+    """G0. Eksen `None` → değişmedi. `g43_h` verilirse satır `G0 G43 X Y Z H<n>` (Fanuc/Haas).
+
+    `rot`, `vec`: 5 eksen (SPEC 51) döner eksen değerleri ve takım yönü; 3 eksen planında boştur."""
 
     x: float | None
     y: float | None
     z: float | None
     g43_h: int | None = None
+    rot: tuple[Doner, ...] = ()
+    vec: tuple[float, float, float] | None = None
 
 
 @dataclass(frozen=True)
 class Linear:
-    """G1. Eksen veya `F` `None` → değişmedi."""
+    """G1. Eksen veya `F` `None` → değişmedi. `rot`, `vec`: `Rapid`'teki gibi (SPEC 51)."""
 
     x: float | None
     y: float | None
     z: float | None
     F: float | None
+    rot: tuple[Doner, ...] = ()
+    vec: tuple[float, float, float] | None = None
 
 
 @dataclass(frozen=True)
@@ -135,6 +150,70 @@ class End:
     """Program sonu (dilin son satırları)."""
 
 
+# ---------------------------------------------------------------- 5 eksen blokları (SPEC 51)
+
+
+@dataclass(frozen=True)
+class Retract:
+    """Döner eksen hareketinden önce makinede geri çekme. `z`: makine Z'si; `None` → profil Z kursunu
+    vermiyor: konum uydurulmaz, program durur (M0) ve operatör takımı uzaklaştırır."""
+
+    z: float | None
+
+
+@dataclass(frozen=True)
+class Rotary:
+    """Döner eksenleri konumlama (TCP ve döndürülmüş düzlem kapalıyken, takım geri çekilmişken)."""
+
+    rot: tuple[Doner, ...]
+
+
+@dataclass(frozen=True)
+class LengthOn:
+    """Takım boyu telafisini yeniden aç (geri çekme kapatmıştı)."""
+
+
+@dataclass(frozen=True)
+class Swivel:
+    """Döndürülmüş iş düzlemi: yerel sıfır ve dile göre üç açı (`swivel_angles` sırasında).
+
+    `yon`: seçilen döner eksen çözümü. Heidenhain'de ana eksenin işareti (SEQ), Sinumerik'te iki çözümden
+    küçük (−1) / büyük (+1) olanı (`_DIR`)."""
+
+    origin: tuple[float, float, float]
+    angles: tuple[float, float, float]
+    yon: int
+    data: str = ""
+
+
+@dataclass(frozen=True)
+class SwivelReset:
+    """Döndürülmüş düzlemi kapat."""
+
+
+@dataclass(frozen=True)
+class TcpOn:
+    """Takım ucu kontrolünü aç: `kind` profildeki `tcp`, `vector` → yön vektörü biçimi."""
+
+    kind: str
+    vector: bool
+    tool: int
+
+
+@dataclass(frozen=True)
+class TcpOff:
+    """Takım ucu kontrolünü kapat."""
+
+    kind: str
+
+
+@dataclass(frozen=True)
+class FeedMode:
+    """İlerleme kipi: `inverse` → G93 (ters zaman, 1/dk), değilse G94 (mm/dk)."""
+
+    inverse: bool
+
+
 Block = (
     Start
     | Comment
@@ -150,4 +229,12 @@ Block = (
     | Cycle
     | CycleEnd
     | End
+    | Retract
+    | Rotary
+    | LengthOn
+    | Swivel
+    | SwivelReset
+    | TcpOn
+    | TcpOff
+    | FeedMode
 )

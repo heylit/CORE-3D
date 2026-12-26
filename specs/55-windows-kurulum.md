@@ -41,6 +41,8 @@ programı açabilmesi, SPEC 48'deki gerçek tezgâh doğrulamasının ön koşul
 - `cad` (build123d / OCP) tekerleği bu Python sürümü için yoksa kurulum **durmaz**: `".[web]"` ile yeniden dener,
   raporda `"OCCT yok: STEP açma ve katı modelleme kapalı — uyarı"` yazar ve çıkış kodu 2 olur (0 = tam, 2 = eksikle
   çalışır, 1 = çalışmaz). Sessiz geçiş yok: eksik olan rapora ve `kurulum.log`'a yazılır.
+- `mesh` (gmsh) ayrı bir adımda yüklenir: `".[mesh]"`. Yüklenemezse kurulum **durmaz**, Analiz ekranı kapalı kalır ve
+  çıkış kodu 2 olur (kullanıcı onayı, 2026-12-26; karar 5).
 - Yeni Python bağımlılığı yoktur; `pyproject.toml` değişmez.
 
 ### 3. Ön yüz (`tezgah/arayuz/dist/`)
@@ -163,3 +165,5 @@ masaüstü betikleri; otomatik güncelleme denetimi; ağdaki başka makinelerden
    satır bu SPEC'in PR'ında, mevcut `*.ps1 text eol=crlf` satırının yanına eklenir.
 4. "Port Tezgah'ta mı": SPEC 24'te `/api/saglik` yok; `GET /api/openapi.json` → `info.title == "Tezgah"` kullanılır
    (bkz. Arayüz).
+5. `kur.bat` `mesh` ekstrasını da kurar (kullanıcı, 2026-12-26): gmsh olmadan Tezgah'ın Analiz ekranı kapalı kalıyordu.
+   `mesh`, `pyproject.toml`'da zaten vardı; yeni bağımlılık değildir.

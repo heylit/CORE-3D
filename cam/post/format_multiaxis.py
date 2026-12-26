@@ -216,7 +216,8 @@ class _Heidenhain5(_HeidenhainFormatter):
 
     def block(self, b: Block) -> None:
         if self.preset is not None and not isinstance(b, (Start, Comment)):
-            self.emit([f"CYCL DEF 247 DATUM SETTING ~ Q339=+{self.preset}"])
+            # '~': blok sonraki satırda sürer; devam satırı blok numarası almaz (SPEC 31 biçimi)
+            self.emit([f"CYCL DEF 247 DATUM SETTING ~\n  Q339=+{self.preset}"])
             self.preset = None
         if isinstance(b, Spindle) and b.rpm is None:
             self.emit(["M5"])  # son hareket satırına değil: arada kip satırları var

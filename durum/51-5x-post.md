@@ -30,6 +30,7 @@ Testler ayrı oturumda yazıldı (`ad0bd69`, `65427d1`, `1f5b35c`, `f865c7c`), c
 - TCP kapalı program yalnız yazıldığı iş sıfırı ve takım boyuyla geçerlidir. İkisi yorum olarak yazılır;
   okuyucu iş sıfırını `IS SIFIRI G54 X Y Z` yorumundan alır, yoksa CamError.
 - Sınırı simetrik olmayan eksende yol sıfıra yakın daldan sığmazsa öbür çözüm dalı denenir (`_dal_sec`).
+- Heidenhain `CYCL DEF 247` iki satırdır; `Q339` devam satırı numarasızdır (main'deki SPEC 31 biçimiyle aynı).
 - Haas, GRBL ve torna-freze profili → CamError. Kafası dönen tezgâhta `swivel = yok` + yaylı 3+2 → CamError (41).
 - `test_model_ek4` K1 yalnız Ek 4'ten önceki profilleri denetler (kullanıcı onayı 2026-12-26; test commit'i 65427d1).
 

@@ -191,7 +191,11 @@ class _HeidenhainReader(_Reader):
 
 
 def read_heidenhain(text: str, tools: dict[int, Tool], arc_tol: float = 0.005) -> list[Toolpath]:
-    rd = _HeidenhainReader(tools, arc_tol)
+    return yurut(_HeidenhainReader(tools, arc_tol), text)
+
+
+def yurut(rd: _HeidenhainReader, text: str) -> list[Toolpath]:
+    """Blok numaraları, BEGIN / END PGM ve yorumlar; bloklar `rd.blok`'a gider (SPEC 51 paylaşır)."""
     ad: str | None = None
     son = False
     satirlar = text.splitlines()

@@ -41,15 +41,13 @@ function sayiYaz(x: number): string {
   return String(Number(Math.abs(x).toFixed(3)));
 }
 
-/** Sekme rozeti metni: ekranın ozet sırasındaki ilk sayısal farkı (işaretli). */
+/** Sekme rozeti metni: ozet sırasındaki sıfırdan farklı ilk sayısal fark (işaretli); hepsi sıfırsa ilk sayısal ölçü. */
 export function rozetMetni(satir: EtkiSatiri): string | null {
-  for (const anahtar of Object.keys(satir.sonra)) {
-    const f = satir.fark[anahtar];
-    if (typeof f !== "number") continue;
-    const isaret = f < 0 ? "−" : f > 0 ? "+" : "";
-    return `${anahtar} ${isaret}${sayiYaz(f)}`;
-  }
-  return null;
+  const sayisal = Object.keys(satir.sonra).filter((a) => typeof satir.fark[a] === "number");
+  const anahtar = sayisal.find((a) => satir.fark[a] !== 0) ?? sayisal[0];
+  if (anahtar === undefined) return null;
+  const f = satir.fark[anahtar] as number;
+  return `${anahtar} ${f < 0 ? "−" : f > 0 ? "+" : ""}${sayiYaz(f)}`;
 }
 
 /** Ekranların ozet() anahtarları → kullanıcıya görünen ad ve birim. */
@@ -59,6 +57,9 @@ const OLCU_ADI: Record<string, [string, string]> = {
   dof: ["serbestlik", ""],
   is_sayisi: ["iş", ""],
   islem_sayisi: ["işlem", ""],
+  gcode_satir: ["G-code", " satır"],
+  girisim_sayisi: ["girişim", ""],
+  girisim_mm3: ["girişim hacmi", " mm³"],
 };
 
 function degerYaz(x: number | string): string {
@@ -75,6 +76,7 @@ function rozetYazisi(satir: EtkiSatiri): string | null {
   if (m === null) return null;
   const bosluk = m.indexOf(" ");
   const anahtar = m.slice(0, bosluk);
+  if (satir.fark[anahtar] === 0) return "yenilendi"; // yeniden hesaplandı, özet ölçüleri aynı
   return `${olcuAdi(anahtar)}${m.slice(bosluk)}${OLCU_ADI[anahtar]?.[1] ?? ""}`;
 }
 
@@ -113,6 +115,11 @@ export interface KurtarmaBilgisi {
   kaynak_tutuyor: boolean;
   farkli: boolean;
   neden: string | null;
+}
+
+/** Montaj JSON'undaki parametre bağı (SPEC 25). */
+interface MontajBagi {
+  parametre: { is: string; anahtar: string; deger: number; min: number; max: number };
 }
 
 export type KurtarmaSecimi = "kurtar" | "yoksay" | "ikisi";
@@ -192,6 +199,9 @@ class KabukOnYuz {
   private onizZaman: number | undefined;
   private bildirimZaman: number | undefined;
   private ornekler: string[] = [];
+  /** Montaj parametre bağlarının komutları ("L 9.5"): her ekranda çalışır; null → proje değişti, yeniden çekilecek. */
+  private bagli: Komut[] | null = null;
+  private bagliSayac = 0;
   private sekmeler: { ad: string; baslik: string }[] = [];
   private rozetli = new Set<string>();
 
@@ -495,6 +505,13 @@ class KabukOnYuz {
     this.perde.append(kutu);
   }
 
+  /** Proje değişti: bağlı parametrelerin gösterilen değerleri eskidi. */
+  private bagliBayat(): void {
+    this.bagli = null;
+    this.bagliSayac++;
+    if (this.paletAcik() && this.kip.tur === "komut") void this.bagliCek();
+  }
+
   private paletAcik(): boolean {
     return !this.perde.hidden;
   }
@@ -512,6 +529,7 @@ class KabukOnYuz {
       kip.tur === "komut" ? "Komut ya da parametre yazın" : "Dosya adı ya da tam yolu";
     this.etkiGoster(null);
     this.sorguDegisti();
+    if (kip.tur === "komut" && this.bagli === null) void this.bagliCek();
     this.oncekiOdak ??= document.activeElement as HTMLElement | null;
     this.girdi.focus();
   }
@@ -526,7 +544,43 @@ class KabukOnYuz {
   }
 
   private tumKomutlar(): Komut[] {
-    return [...this.kabukKomutlari(), ...this.ekranKomutlari()];
+    const ekran = this.ekranKomutlari();
+    const desenler = new Set(ekran.map((k) => k.desen)); // etkin ekran aynı komutu veriyorsa onunki kalır
+    return [...this.kabukKomutlari(), ...ekran, ...(this.bagli ?? []).filter((k) => !desenler.has(k.desen))];
+  }
+
+  private async bagliCek(): Promise<void> {
+    const sayac = ++this.bagliSayac;
+    const al = async (yol: string) => {
+      const r = await fetch(`/api/ekran/montaj/${yol}`);
+      if (!r.ok) throw new Error(`${r.status} ${yol}`);
+      return r.json();
+    };
+    try {
+      const komutlar: Komut[] = [];
+      for (const ad of (await al("montajlar")).montajlar as string[]) {
+        for (const { parametre: p } of ((await al(encodeURIComponent(ad))) as { baglar: MontajBagi[] }).baglar) {
+          const yama = (sayi: number) => [{ bolum: "torna_isleri", isaretci: `/${p.is}/parametreler/${p.anahtar}`, deger: sayi }];
+          komutlar.push({
+            kimlik: `kabuk.bag.${p.is}.${p.anahtar}`,
+            baslik: `Bağlı parametre ${p.anahtar} (${p.is} · şu an ${p.deger}; ${p.min}–${p.max})`,
+            anahtar_kelimeler: [p.anahtar.toLocaleLowerCase("tr"), ad],
+            desen: `${p.anahtar} <sayı>`,
+            calistir: () => undefined, // sayı verilince palet yamayı uygular
+            yama,
+          });
+        }
+      }
+      if (sayac !== this.bagliSayac) return; // bu arada proje değişti
+      this.bagli = komutlar;
+      if (!this.paletAcik() || this.kip.tur !== "komut") return;
+      const secili = this.aday[this.secili]?.kimlik;
+      const elle = this.secili > 0;
+      this.sorguDegisti();
+      if (elle) this.sec(Math.max(0, this.aday.findIndex((k) => k.kimlik === secili)));
+    } catch (e) {
+      console.warn("Tezgah: montaj parametreleri palete eklenemedi", e);
+    }
   }
 
   /** Kabuğun kendi komutları (Yeni, Aç, Kaydet, Farklı kaydet, İndir, Yükle, Geri al, Yinele, geçiş, örnekler). */
@@ -822,6 +876,7 @@ class KabukOnYuz {
 
   /** Sunucu durumu değişti: proje durumunu çek, rozetleri ve etkin ekranı tazele. */
   async yenile(ekraniTazele: boolean): Promise<void> {
+    this.bagliBayat();
     this.durum = await istek<ProjeDurumu>("");
     this.cubukCiz();
     if (ekraniTazele) await this.tazele();
@@ -840,6 +895,7 @@ class KabukOnYuz {
 
   private async geriAl(): Promise<void> {
     if (this.ekranUstlendi("geri")) return;
+    if (!this.durum) await this.dene(() => this.yenile(false)); // açılışta basılan tuş kaybolmasın
     const etiket = this.durum?.geri_al;
     if (!etiket) return;
     await this.dene(async () => {
@@ -850,6 +906,7 @@ class KabukOnYuz {
 
   private async yinele(): Promise<void> {
     if (this.ekranUstlendi("ileri")) return;
+    if (!this.durum) await this.dene(() => this.yenile(false)); // açılışta basılan tuş kaybolmasın
     const etiket = this.durum?.yinele;
     if (!etiket) return;
     await this.dene(async () => {
@@ -944,6 +1001,7 @@ class KabukOnYuz {
 
   /** Bir ekranın kendi ucundan sonra (A3 `degisiklikSonrasi`): son etkinin rozetleri ve proje çubuğu. */
   async ekranDegisti(): Promise<void> {
+    this.bagliBayat();
     await this.dene(async () => {
       const imza = () => JSON.stringify([this.durum?.geri_al, this.durum?.son_etki]);
       const onceki = imza();

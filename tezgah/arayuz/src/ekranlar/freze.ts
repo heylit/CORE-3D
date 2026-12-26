@@ -355,6 +355,19 @@ function gcodeMetni(is: Is): string {
   return `${is.gcode.map((s) => s.metin).join("\n")}\n`;
 }
 
+/** Boy telafisi (G43 / G43.1 / Sinumerik D; G41 / G42 D'si yarıçaptır) verilmeyen takımlar; tek takımlı programda takım boyu parça sıfırına girer. */
+function telafisizTakimlar(is: Is): string[] {
+  const takimlar = new Map<string, boolean>();
+  let t: string | null = null;
+  for (const { metin } of is.gcode) {
+    const kod = metin.replace(/\(.*?\)|;.*$/g, "");
+    const m = /\bT(\d+)\b/.exec(kod); // GRBL takım değişimini M6 olmadan yazar
+    if (m) takimlar.set((t = `T${m[1]}`), false);
+    if (t && (/\bG43(\.1)?\b/.test(kod) || (/\bD\d+\b/.test(kod) && !/\bG4[12]\b/.test(kod)))) takimlar.set(t, true);
+  }
+  return takimlar.size > 1 ? [...takimlar].filter(([, var_]) => !var_).map(([ad]) => ad) : [];
+}
+
 /** G-code listesinin üstündeki indir / kopyala çubuğu. */
 function gcodeCubugu(is: Is): HTMLElement {
   const kap = document.createElement("div");
@@ -399,6 +412,12 @@ function gcodeCubugu(is: Is): HTMLElement {
     }
     window.setTimeout(() => (kopyala.textContent = "Kopyala"), 2000);
   });
+  const telafisiz = telafisizTakimlar(is);
+  if (telafisiz.length) {
+    indir.disabled = kopyala.disabled = true;
+    not.textContent = `Program verilmiyor: ${telafisiz.join(", ")} için takım boyu telafisi yok. Takım değişiminden sonra Z yanlış olur.`;
+    not.classList.add("hata");
+  }
   kap.append(indir, kopyala, not);
   return kap;
 }

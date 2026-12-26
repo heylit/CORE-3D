@@ -9,7 +9,6 @@ from __future__ import annotations
 import numpy as np
 import scipy.sparse as sp
 import scipy.sparse.linalg as spla
-from scipy.sparse.csgraph import reverse_cuthill_mckee
 
 from core import post
 from core.assembly import assemble_F, assemble_K
@@ -29,15 +28,14 @@ def _cozumle(K_ff, b: np.ndarray) -> np.ndarray:
     d_i kendi köşegeni K_ii ile karşılaştırılır. Rijit cisim modu (mekanizma)
     varsa bir pivot sıfıra düşer: d_i <= PIVOT_SINIRI · K_ii -> ModelError.
     Satır değişimi yapılmaz (diag_pivot_thresh=0), böylece U'nun köşegeni D olur;
-    dolgu az olsun diye önce ters Cuthill-McKee ile yeniden numaralanır.
+    dolgu az olsun diye en küçük derece sırası (MMD) kullanılır. 3B ağda bant sırasından (ters
+    Cuthill-McKee) çok daha az dolgu verir.
     """
     n = K_ff.shape[0]
     if n == 0:
         return np.zeros(0)
-    K_ff = sp.csr_matrix(K_ff)
-    p = reverse_cuthill_mckee(K_ff, symmetric_mode=True)
-    B = K_ff[p][:, p].tocsc()
-    K_ii = B.diagonal()
+    K_ff = sp.csc_matrix(K_ff)
+    K_ii = K_ff.diagonal()
     if np.any(K_ii <= 0.0):
         raise ModelError(
             "FEM modeli: K_ff tekil, rijitliği olmayan serbest DOF var (mekanizma) — "
@@ -45,8 +43,8 @@ def _cozumle(K_ff, b: np.ndarray) -> np.ndarray:
         )
     try:
         lu = spla.splu(
-            B,
-            permc_spec="NATURAL",
+            K_ff,
+            permc_spec="MMD_AT_PLUS_A",
             diag_pivot_thresh=0.0,
             options={"SymmetricMode": True},
         )
@@ -55,14 +53,13 @@ def _cozumle(K_ff, b: np.ndarray) -> np.ndarray:
             "FEM modeli: K_ff tekil, mesnet eksik olabilir (mekanizma) — "
             "her yönde rijit cisim hareketini engelleyecek mesnet ekleyin"
         ) from hata
-    d = lu.U.diagonal()
-    if not np.array_equal(lu.perm_r, np.arange(n)) or np.any(d <= PIVOT_SINIRI * K_ii):
+    d = lu.U.diagonal()[lu.perm_c]  # perm_c[i]: i. serbest DOF'un eliminasyon sırası
+    if not np.array_equal(lu.perm_r, lu.perm_c) or np.any(d <= PIVOT_SINIRI * K_ii):
         raise ModelError(
             "FEM modeli: K_ff tekil, mesnet eksik olabilir (mekanizma) — "
             "her yönde rijit cisim hareketini engelleyecek mesnet ekleyin"
         )
-    u_f = np.empty(n)
-    u_f[p] = lu.solve(np.asarray(b, dtype=float)[p])
+    u_f = lu.solve(np.asarray(b, dtype=float))
     if not np.all(np.isfinite(u_f)):
         raise ModelError(
             "FEM modeli: çözüm sonlu değil, K_ff tekil (mekanizma) — "

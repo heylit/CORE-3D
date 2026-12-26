@@ -57,6 +57,7 @@ const OLCU_ADI: Record<string, [string, string]> = {
   dof: ["serbestlik", ""],
   is_sayisi: ["iş", ""],
   islem_sayisi: ["işlem", ""],
+  sure_s: ["süre", " s"],
   gcode_satir: ["G-code", " satır"],
   girisim_sayisi: ["girişim", ""],
   girisim_mm3: ["girişim hacmi", " mm³"],

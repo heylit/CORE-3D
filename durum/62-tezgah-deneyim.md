@@ -12,7 +12,8 @@ Dal: `claude/spec-15-goruntuleyici-d318ku` (oturumun verdiği dal adı) · Oturu
 - **Kabuk kancası:** `Ctrl+K` → palet; Tezgah thread'inin ayrı PR'ı.
 
 ## Sıradaki adım
-İkinci aşama a iskeleti push edildi; testleri ayrı thread yazacak, sonra kod ayrı commit'te.
+İskelet 2026-12-26'da tutamaklarla genişletildi (dal `claude/project-thread-oymlhy`, PR 165 üstünde). Testleri
+ayrı oturum yazar, kod ayrı commit'te gelir.
 
 ## İkinci aşama a arayüz notları
 - Plan ekranda `examples/takim_kutuphanesi.json` + `AlMg3`, stok = parça kutusu + 1 mm (XY ve üst, alt 0).
@@ -24,6 +25,10 @@ Dal: `claude/spec-15-goruntuleyici-d318ku` (oturumun verdiği dal adı) · Oturu
   plan_isabet, plan_kacirma}, `temizle()`. `olcu_degistir(model, adim, olcu, deger)` saf yardımcı.
 - `/surukle` önizlemedir; bırakınca ön yüz `/api/ekran/model/` PUT eder. `/uygula` modeli değiştirir, SPEC 37
   ara katmanı geri al kaydını tutar.
+- Karar 5 (parametreye bağlı ölçü) `tezgah/tutamak.py`'dedir: `tutamaklar(model, k)` ve `surukle(...)`. SPEC metnindeki
+  uçlara iki ek: `GET /tutamaklar` ve `POST /surukle/ag` (canlı katı); `/surukle` yanıtı `model`, `degisen`,
+  `plan_hata` da taşır. SPEC metni değişmedi.
+- Ekran sözleşmesi (düğme işaretleri, kanca, tuşlar) `surukle.ts` başındadır.
 - `surukle.ts`: `geciktir(f, ms=150, zamanlayici)` → {cagir, hemen, iptal, bekliyor}; `SiraSayaci`.
 
 ## Test durumu

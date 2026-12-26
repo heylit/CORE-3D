@@ -15,10 +15,18 @@ Birinci aşama uçları (gövde ve yanıtlar sema: 1):
                    kabuğunun ara katmanı isteği yakalar (etiket = X-Tezgah-Etiket başlığı).
                    fark = `fark.fark_json(plan_farki(eski, yeni, süreler))`. model_adi güncel modelin adı
                    değilse 404; KomutError → 422 (cozumle gibi); model kurulamazsa 422, model değişmez.
-    POST /surukle  {model_adi, adim, olcu, deger, sira} → {sema, fark, sira}
-                   Önizleme, modeli değiştirmez. `adim` adım kimliği; `olcu` o adımdaki ölçü yolu ("mesafe",
-                   "d", "derinlik", "olculer/<kısıt sırası>"); `deger` sayı ya da ifade. Bırakınca ön yüz
-                   modeli /api/ekran/model/ PUT ile yazar (geri al oradan). Bilinmeyen adım / ölçü → 422.
+    GET  /tutamaklar?k= → {sema, model_adi, tutamaklar: [tutamak.tutamak_json]}: güncel modelin k. adımının
+                   ölçü tutamakları (k yoksa son adım; `tutamak.tutamaklar`). k ∉ 0..n → 422.
+    POST /surukle  {model_adi, adim, olcu, deger, sira, plan? = true}
+                   → {sema, sira, model, degisen, fark | null, plan_hata: str | null}
+                   Önizleme, modeli değiştirmez. (model, degisen) = `tutamak.surukle(güncel model, …)`:
+                   parametreye bağlı ölçüde parametre değişir. Model kurulamazsa, ölçü bilinmiyorsa ya da
+                   kilitliyse 422. Katı kurulur ama plan yapılamazsa (CamError) 200: fark null, plan_hata
+                   nedeni. plan = false → yalnız model ve degisen (fark ve plan_hata null). Bırakınca ön
+                   yüz yanıttaki modeli /api/ekran/model/ PUT ile yazar (geri al oradan).
+    POST /surukle/ag {model_adi, adim, olcu, deger, k?} → application/octet-stream: aynı önizleme modelinin
+                   ilk k adımının (k yoksa hepsi) katısı, `model_kopru.ag_ikili` biçimi.
+    Bütün model uçlarında model_adi güncel modelin adı değilse 404.
     Plan ve süre: `artimli.Onbellek` (ekran başına bir), stok = parça kutusu + STOK_PAYI (alt 0),
     kütüphane KUTUPHANE, malzeme MALZEME, süre `fark.islem_sureleri` (72'ye kadar), maliyet yok (58).
 Ctrl+K kabuğundur (KABUK_KISAYOLLARI); kancayla palet her ekranda açılır.
@@ -119,12 +127,20 @@ class UygulaIstek(BaseModel):
     secim: dict | None = None
 
 
-class SurukleIstek(BaseModel):
+class OlcuIstek(BaseModel):
     model_adi: str
     adim: str
     olcu: str
-    deger: float | str
+    deger: float
+
+
+class SurukleIstek(OlcuIstek):
     sira: int
+    plan: bool = True
+
+
+class SurukleAgIstek(OlcuIstek):
+    k: int | None = None
 
 
 @router.post("/uygula")
@@ -132,9 +148,19 @@ def uygula(i: UygulaIstek) -> dict:
     raise NotImplementedError("SPEC 62: /uygula")
 
 
+@router.get("/tutamaklar")
+def tutamaklar(k: int | None = None) -> dict:
+    raise NotImplementedError("SPEC 62: /tutamaklar")
+
+
 @router.post("/surukle")
 def surukle(i: SurukleIstek) -> dict:
     raise NotImplementedError("SPEC 62: /surukle")
+
+
+@router.post("/surukle/ag")
+def surukle_ag(i: SurukleAgIstek) -> Response:
+    raise NotImplementedError("SPEC 62: /surukle/ag")
 
 
 def _sifirla() -> None:

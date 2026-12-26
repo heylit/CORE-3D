@@ -4,8 +4,7 @@ Dal: `claude/spec-06-cam-3d-09jwcj` (67a dalı `claude/spec-11-tet4-cvi89m` ucun
 taşınır) · Oturum: bulut · SPEC: `specs/67-fem-genisletme.md` (67b bölümü)
 
 ## Sıradaki adım
-67a (#122) birleşince `main`'i dala almak; GitHub'da pytest + kapi yeşilse birleştirmek. K17 ve gerçek `ThermalResult` testi 66 / 56 `main`'e
-girince açılır.
+`main` (67a, 56, 66) dala alındı; GitHub'da pytest + kapi yeşilse birleştirmek.
 
 ## Test durumu
 | Tarih | Geçen | Kalan | Not |
@@ -14,6 +13,9 @@ girince açılır.
 | 2026-10-18 | 87 | 2 | Kod + test düzeltmesi 79b6b25; 2 uygulanmamış (K17: 66 kütüphanesi, gerçek ThermalResult: 56) |
 
 ## Son oturum
+**2026-12-26**
+- `main` alındı (67a #122, 56 #118, 66 #127); yalnız `analiz/__init__.py` çakıştı. K17 ve gerçek `ThermalResult` testi artık koşuyor.
+
 **2026-10-18**
 - İskelet: `core/yukler.py`, `mesh/yuz_esleme.py` (`mesh_part`, `PartMesh`), `analiz/dayanim.py` (`Dayanim`,
   `emniyet`, `parca_dayanimi`); `mesh/__init__.py`, `analiz/__init__.py` yeni adlar.

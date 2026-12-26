@@ -181,6 +181,8 @@ type Kip = { tur: "komut" } | { tur: "yol"; amac: "ac" | "kaydet" };
 
 class KabukOnYuz {
   private durum: ProjeDurumu | null = null;
+  /** İlk proje durumu geldi mi; kısayollar bunu bekler, açılışta basılan tuş yutulmaz. Reddedilmez. */
+  private hazir: Promise<void> = Promise.resolve();
   private etkiGosterilen: EtkiSatiri[] | null = null;
   private kip: Kip = { tur: "komut" };
   private aday: Komut[] = [];
@@ -240,7 +242,8 @@ class KabukOnYuz {
       etki: () => this.etkiGosterilen,
       palet: () => this.aday.map((k) => k.baslik),
     });
-    void this.yukleBaslangic();
+    this.hazir = this.yukleBaslangic();
+    void this.hazir.then(() => this.kurtarmaSor());
   }
 
   private async yukleBaslangic(): Promise<void> {
@@ -251,8 +254,11 @@ class KabukOnYuz {
     } catch {
       /* örnek ve sekme listesi olmadan da palet çalışır */
     }
-    await this.yenile(false);
-    await this.kurtarmaSor();
+    try {
+      await this.yenile(false);
+    } catch (e) {
+      this.bildir(`Proje durumu alınamadı: ${(e as Error).message}`, true);
+    }
   }
 
   // ---------------------------------------------------------------- SPEC 54: hata kartı, kurtarma
@@ -970,11 +976,12 @@ class KabukOnYuz {
     } else if (t === "z" || t === "y") {
       if (metinOdagi(e.target)) return;
       e.preventDefault();
-      if (t === "z" && !e.shiftKey) void this.geriAl();
-      else void this.yinele();
+      const geri = t === "z" && !e.shiftKey;
+      void this.hazir.then(() => (geri ? this.geriAl() : this.yinele()));
     } else if (t === "s") {
       e.preventDefault();
-      void this.kaydet(e.shiftKey);
+      const farkli = e.shiftKey;
+      void this.hazir.then(() => this.kaydet(farkli));
     } else if (t === "o") {
       e.preventDefault();
       this.paletAc({ tur: "yol", amac: "ac" });

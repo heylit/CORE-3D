@@ -7,6 +7,7 @@ import { type Duzlem, isinDuzlemUv, type Nokta2, yakalamaOnerileri } from "../es
 import { degisiklikBildir } from "../api";
 import type { Kontrol, Nokta3 } from "../tipler";
 import "./model.css";
+import { DfmPaneli } from "./model_dfm";
 import { OLCU_ADI, TUR_ADI, adimPaneli, el, olcuListesi, olcuTurleri } from "./model_adim";
 import { OlcuTutamaklari } from "./model_surukle";
 import type { EkranModulu, Kabuk, Komut } from "./tip";
@@ -172,6 +173,7 @@ const parcaG = new THREE.Group();
 const eskizG = new THREE.Group();
 let girdi: HTMLInputElement | null = null;
 let tutamaklar: OlcuTutamaklari | null = null; // SPEC 62
+let dfm: DfmPaneli | null = null;
 let kutu: HTMLElement | null = null; // girdi, ek alanlar ve Uygula
 
 function kabuk(): Kabuk {
@@ -909,6 +911,7 @@ async function goster(m: ModelJ, J: { rapor: Rapor; hacim: number | null }, k = 
   await agYukle();
   await tutamakYukle();
   panelleriCiz();
+  void dfm?.degisti(S.hacim !== null);
 }
 
 /** SPEC 62: seçili adımın sahnedeki ölçü tutamakları. Alınamaması modeli göstermeyi engellemez. */
@@ -1656,6 +1659,7 @@ function mufettisCiz(): void {
     );
   }
   if (tutamaklar?.panelAcik && !S.eskiz) kap.append(tutamaklar.panel);
+  if (dfm && !S.eskiz) kap.append(dfm.kutu); // eskiz çizerken panel dar: bulgular gizli
   K.mufettis(kap);
   K.kanitlar(S.rapor?.kontroller ?? []);
 }
@@ -1750,6 +1754,14 @@ const ekran: EkranModulu = {
       olcu.kapat();
       tutamaklar = null;
     });
+    dfm = new DfmPaneli({
+      grup,
+      ciz: () => K?.sahne.ciz(),
+      sonAdimaGit: async () => {
+        const son = S.model?.adimlar.length ?? 0;
+        if (S.k !== son) await gecmiseGit(son);
+      },
+    });
     const kancaAlanlari = {
       get hazir() {
         return S.hazir;
@@ -1824,6 +1836,8 @@ const ekran: EkranModulu = {
 
   kapat(): void {
     for (const f of temizlik.splice(0)) f();
+    dfm?.kapat();
+    dfm = null;
     if (K) {
       K.sahne.kontrol.enabled = true;
       grup?.remove(parcaG, eskizG);

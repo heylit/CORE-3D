@@ -24,8 +24,8 @@ denetler. `v1` içinde yalnız ekleme yapılır (yeni uç, isteğe bağlı yeni 
 | POST | `/api/mes/v1/is-emirleri/{mes_id}/iptal` | `{gerekce}` (boş → 422) |
 | GET | `/api/mes/v1/is-emirleri/{mes_id}/program` | NC programı, `text/plain`, başlık `X-Sha256` (yalnız `hazir` / `gonderildi`, değilse 409) |
 | GET | `/api/mes/v1/is-emirleri/{mes_id}/takimlar` | takım listesi (iş föyünden) |
-| GET | `/api/mes/v1/is-emirleri/{mes_id}/sure` | parça başı süre (SPEC 58 yokken 503) |
-| GET | `/api/mes/v1/is-emirleri/{mes_id}/maliyet` | maliyet dökümü (SPEC 58 yokken 503) |
+| GET | `/api/mes/v1/is-emirleri/{mes_id}/sure` | parça başı süre, `n = adet` (ücret dosyası yoksa 422) |
+| GET | `/api/mes/v1/is-emirleri/{mes_id}/maliyet` | maliyet dökümü; `malzeme_id` malzeme kütüphanesindeki numara olmalı, ör. `1.0503` (değilse 422) |
 | GET | `/api/mes/v1/is-emirleri/{mes_id}/is-foyu.html` | iş föyü, `text/html` |
 | GET | `/api/mes/v1/gonderimler` | `?sonra=`; tezgâha gönderim kayıtları, eşleşen `mes_id` ile |
 

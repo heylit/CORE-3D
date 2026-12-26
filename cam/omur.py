@@ -16,6 +16,7 @@ from __future__ import annotations
 import math
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from typing import Protocol
 
 import numpy as np
 
@@ -24,7 +25,7 @@ from cam.kuvvet import Load
 from cam.model import ARCS, CamError, FeedMode, MoveType, Tool, ToolLibrary
 from cam.sim.lathe_time import zx_arc
 from cam.sim.simulate import SimResult
-from malzeme.model import TAKIM_MALZEMELERI, Malzeme, ModelError, Taylor
+from core.model import ModelError
 
 D_LIM = 0.8  # varsayılan değiştirme sınırı (güvenlik payı)
 DEGISIM_TURLERI = ("kenar", "kardes", "gerek_yok")
@@ -32,6 +33,22 @@ KESME = "kesme"
 
 _GL_X, _GL_W = np.polynomial.legendre.leggauss(8)  # 8 noktalı Gauss–Legendre, [−1, 1]
 _DERINLIK = 40  # ikiye bölme sınırı
+
+
+class Taylor(Protocol):
+    """Vc · T^n = C kaydı. cam/ malzeme paketine bağlı değildir (B2 K9): nesne biçimiyle kullanılır."""
+
+    C: float
+    n: float
+
+    def omur(self, Vc: float) -> float: ...
+
+
+class Malzeme(Protocol):
+    """Malzeme kaydının bu modülde okunan kısmı: ad ve takım malzemesi başına Taylor."""
+
+    name: str
+    taylor: Mapping[str, Taylor]
 
 
 def tool_life(taylor: Taylor, Vc: float) -> float:
@@ -167,8 +184,6 @@ def _taylorlar(ops, material: Malzeme, tool_materials: Mapping[int, str]) -> dic
         if n not in tool_materials:
             raise ModelError(f"T{n} için takım malzemesi verilmedi")
         tm = tool_materials[n]
-        if tm not in TAKIM_MALZEMELERI:
-            raise ModelError(f"T{n}: bilinmeyen takım malzemesi '{tm}' ({', '.join(TAKIM_MALZEMELERI)})")
         if tm not in material.taylor:
             raise ModelError(f"'{material.name}' kaydında '{tm}' için Taylor yok")
         sonuc[n] = (tm, material.taylor[tm])

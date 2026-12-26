@@ -3,8 +3,7 @@
 Dal: `claude/spec-14-cam-kurulum-05r8z1` · Oturum: bulut
 
 ## Sıradaki adım
-Testler (ayrı oturum `session_01Fzcm2HhgA3vqUEjgoF3vCm`, commit `c6fe777`, cherry-pick) ve kod dalda. B2 (#121) main'e
-girince main alınacak; o zamana kadar 38 test "uygulanmamış" (B2'nin `Taylor` / `Malzeme` gövdeleri).
+B2 main'de. PR #139 (SPEC 58) `ToolWear.D`'yi okur. Kalan: GitHub'da pytest + kapi yeşil, sonra birleştirme onayı.
 
 ## Test durumu
 | Tarih | Geçen | Kalan | Not |
@@ -13,6 +12,11 @@ girince main alınacak; o zamana kadar 38 test "uygulanmamış" (B2'nin `Taylor`
 | 2026-10-18 | 32 | 38 uygulanmamış | B2 iskeletiyle. B2 gövdeleri geçici olarak (commit'lenmeden) doldurulunca 70/70. |
 
 ## Son oturum
+**2026-12-26 — malzeme bağımlılığı**
+- `cam/omur.py` `malzeme` paketini import etmiyor (B2 K9). Malzeme nesne biçimiyle kullanılır (`name`, `taylor`, `omur`);
+  `ModelError` `core.model`'den. Kayıtta olmayan takım malzemesi, kümede tanımsız olsa da aynı hatayı verir:
+  "'C45' kaydında 'elmas' için Taylor yok".
+
 **2026-10-18 — kod**
 - `cam/omur.py`: Taylor sarmalayıcısı, freze (adım başına sabit Vc, `effective_diameter`), torna (r = r* ve x = 0'da
   bölme, 8 noktalı Gauss–Legendre; tam sayı olmayan m'de ikiye bölme), öneri (kenar / kardeş / gerek_yok), JSON.

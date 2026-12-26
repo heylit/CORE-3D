@@ -17,6 +17,7 @@ G-code çapraz kontrolünün karşılaştırma ve güvenlik denetimleri.
 from __future__ import annotations
 
 import math
+from dataclasses import replace
 
 import numpy as np
 
@@ -89,6 +90,18 @@ def expected(ops, peck_clearance: float) -> list[Canon]:
             dm = _drill_canon(op, start, peck_clearance)
             out += dm
             pos = dm[-1].p1 if dm else start
+    return out
+
+
+def yarim_yaylar(moves: list[Canon]) -> list[Canon]:
+    """GRBL beklentisi: XY'si 3 ondalıkta başladığı yere dönen yay iki yarım yaydır (orta 2c − p0)."""
+    out: list[Canon] = []
+    for c in moves:
+        if c.kind == "arc" and np.array_equal(np.round(c.p0[:2], 3), np.round(c.p1[:2], 3)):
+            orta = np.append(2 * np.array(c.center[:2]) - c.p0[:2], (c.p0[2] + c.p1[2]) / 2)
+            out += [replace(c, p1=orta), replace(c, p0=orta)]
+        else:
+            out.append(c)
     return out
 
 

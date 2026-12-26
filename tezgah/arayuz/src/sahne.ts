@@ -118,6 +118,9 @@ export class Sahne {
     this.kontrol = new OrbitControls(this.kamera, this.renderer.domElement);
     this.kontrol.enableDamping = true;
     this.kontrol.addEventListener("change", () => this.ciz());
+    // Ekran kartı sürücüsü WebGL bağlamını düşürüp geri verebilir (Windows'ta GPU yeniden başlatma); three.js
+    // kaynakları kurar ama kare istek üzerine çizildiğinden yeniden istenmezse alan boş kalır.
+    this.renderer.domElement.addEventListener("webglcontextrestored", () => this.ciz());
     this.sahne.add(new THREE.HemisphereLight(0xe2ebf3, 0x2a2f36, 1.4));
     const gunes = new THREE.DirectionalLight(0xffffff, 1.6);
     gunes.position.set(-120, -160, 260);

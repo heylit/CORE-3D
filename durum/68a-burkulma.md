@@ -4,15 +4,21 @@ Dal: `claude/project-thread-gmmhu4` · Oturum: bulut thread "FEM çubuk (SPEC 01
 
 ## Sıradaki adım
 Aşama 1 (tet4) PR #141'de: dal #147 (67b) üstünde; #147'den sonra birleşir (GitHub'da pytest + kapı yeşilse).
-Aşama 2: testler ayrı oturumda yazılıyor; tet10 maddeleri + K7 (`*BUCKLE`) + K8 (`analiz/burkulma.py`).
+Aşama 2 de bu dalda: tet10 `kg`, `to_inp_buckle`, `parca_burkulmasi`. Kalan: n_b (Açık sorular).
 
 ## Test durumu
 | Tarih | Geçen | Kalan | Not |
 |---|---|---|---|
 | 2026-10-18 | — | — | İskelet; 68a testleri henüz yok. |
+| 2026-12-26 | 106 | 0 | Aşama 2 (tet10, K7, K8); 68a testlerinin tümü, slow dahil. |
 | 2026-10-18 | 45 | 0 | tet4 aşaması; test commit `280b963` (ayrı oturum), kod ayrı commit. k=8 slow ~60 s. |
 
 ## Son oturum
+**2026-12-26 — aşama 2 kodu**
+- Testler ayrı oturumdan (`990c49a`, `3be20e8`, dal `claude/project-thread-os4zzb`) cherry-pick edildi; test dosyalarına dokunulmadı.
+- `tet10.kg` 4 Gauss noktası; `buckling` tet10'da `stress_gauss` (4, 6) kullanır, eleman ortalaması değil.
+- `fileio.calculix.to_inp_buckle`: 1 × 1 × 20 tet10 konsolunda ccx ile elle karşılaştırıldı, ilk 4 λ 7 basamakta aynı.
+
 **2026-12-26 — 67b ve 56 üstüne alındı**
 - #147 dalı (67a, 67b, 56 ve `main`) birleştirildi; `tet4.kg` / `tet4.kt` ve eleman sözleşmesinde iki taraf da korundu.
 
@@ -39,4 +45,6 @@ Aşama 2: testler ayrı oturumda yazılıyor; tet10 maddeleri + K7 (`*BUCKLE`) +
 - `specs/68a-burkulma.md`'ye arayüz ayrıntısı eklendi: `sigma0` biçimi (eleman id → `(6,)` Voigt), `assemble_Kg` hataları.
 
 ## Açık sorular
-_(yok)_
+- `to_inp_buckle(model, n_modes)` imzası SPEC'te yoktu, burada seçildi; testi `tests/unit/test_calculix_buckle.py`.
+- Karar 1 (n_b = λ_cr, `Dayanim` raporunda ayrı alan): alan adı ve kabul kriteri SPEC'te yok, yapılmadı. `parca_burkulmasi`
+  λ₁'i zaten verir.

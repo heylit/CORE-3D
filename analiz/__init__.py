@@ -1,10 +1,12 @@
 """
 Analiz köprü paketi: parça → ağ → FEM (modal analiz, kesme kuvveti altında sehim: SPEC 45;
-kararlı hal ısıl analiz: SPEC 56; emniyet katsayısı ve parça dayanımı: SPEC 67b).
+kararlı hal ısıl analiz: SPEC 56; emniyet katsayısı ve parça dayanımı: SPEC 67b;
+doğrusal burkulma: SPEC 68a).
 
 Dışarıya sadece buradaki adlar açılır. Bağımlılık yönü: analiz → core, mesh, geometry.
 """
 
+from analiz.burkulma import parca_burkulmasi
 from analiz.dayanim import Dayanim, emniyet, parca_dayanimi
 from analiz.isil import parca_isil
 from analiz.parca import parca_modal, parca_sehimi
@@ -20,4 +22,5 @@ __all__ = [
     "emniyet",
     "parca_dayanimi",
     "parca_isil",
+    "parca_burkulmasi",
 ]

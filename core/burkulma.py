@@ -54,8 +54,13 @@ def _serbest_tutulu(model: Model) -> tuple[np.ndarray, np.ndarray]:
 
 
 def _gerilmeler(model: Model, u0: np.ndarray) -> dict[int, np.ndarray]:
-    """σ0: eleman id → eleman gerilmesi (eleman tipinin stress düzeninde)."""
-    return {e.id: elements.get(e.type).stress(e, model, u0) for e in model.elements}
+    """σ0: eleman id → kg'nin beklediği gerilme: tet10'da Gauss noktaları (4, 6), tet4'te sabit (6,)."""
+    sigma0 = {}
+    for e in model.elements:
+        eleman = elements.get(e.type)
+        gerilme = getattr(eleman, "stress_gauss", eleman.stress)
+        sigma0[e.id] = gerilme(e, model, u0)
+    return sigma0
 
 
 def _coz(K_ff, Kg_ff, k: int) -> tuple[np.ndarray, np.ndarray]:

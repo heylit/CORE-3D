@@ -66,8 +66,8 @@ def assemble_M(model: Model, lumped: bool = False) -> sp.csr_matrix:
 def assemble_Kg(model: Model, sigma0: dict[int, np.ndarray]) -> sp.csr_matrix:
     """Tüm elemanların kg matrislerini global Kg'ye ekler (n_dof x n_dof, seyrek).
 
-    sigma0: eleman id -> eleman gerilmesi (tet4: (6,) Voigt). kg sağlamayan eleman tipi
-    veya sigma0'da olmayan eleman → ModelError. Teori: specs/68a-burkulma.md
+    sigma0: eleman id -> eleman gerilmesi (tet4: (6,) Voigt; tet10: (4, 6), Gauss noktası başına).
+    kg sağlamayan eleman tipi veya sigma0'da olmayan eleman → ModelError. Teori: specs/68a-burkulma.md
     """
     rows: list[int] = []
     cols: list[int] = []

@@ -92,7 +92,7 @@ interface Analiz {
   ad: string;
   parca: { ad: string; hacim: number };
   malzeme: { ad: string; E: number; nu: number; Re: number | null };
-  ag: { h: number; dugum: number; eleman: number; hacim: number };
+  ag: { h: number; order: number; dugum: number; eleman: number; hacim: number };
   secimler: Secim[];
   kosullar: Kosul[];
   cozum: CozumOzeti | null;
@@ -320,9 +320,9 @@ async function yakinsama(): Promise<void> {
   await analizGonder("/yakinsama", {}, "Yakınsama");
 }
 
-async function yenidenAg(h: number): Promise<void> {
+async function yenidenAg(h: number, order = D.J!.ag.order): Promise<void> {
   await is(async () => {
-    D.J = await kabuk().api.postJson<Analiz>(yol("/ag"), { h }, "Ağ boyu");
+    D.J = await kabuk().api.postJson<Analiz>(yol("/ag"), { h, order }, "Ağ");
     D.ag = agCoz(await kabuk().api.getIkili(yol("/ag")));
     D.alan = null;
     D.sonda = null;
@@ -570,7 +570,10 @@ function solCiz(): void {
         ? `<section class="an-adim" data-tamam><h2><i>1</i>Ağ</h2>
       <p class="an-soluk">${J.ag.dugum} düğüm, ${J.ag.eleman} dört yüzlü eleman</p>
       <div class="an-alan"><span>Eleman boyu</span><input id="analizH" inputmode="decimal" value="${J.ag.h}" aria-label="Eleman boyu, mm" /> mm
-        <button id="analizAg" type="button" class="dugme">Yeniden ör</button></div></section>
+        <button id="analizAg" type="button" class="dugme">Yeniden ör</button></div>
+      <div class="an-alan"><span>Eleman</span><select id="analizOrder" aria-label="Eleman derecesi">
+        <option value="2"${J.ag.order === 2 ? " selected" : ""}>10 düğümlü (doğru)</option>
+        <option value="1"${J.ag.order === 1 ? " selected" : ""}>4 düğümlü (kaba)</option></select></div></section>
       <section class="an-adim"${mesnet && yuk ? " data-tamam" : ""}><h2><i>2</i>Mesnet ve yük</h2>
       <p class="an-soluk">Yeni koşul için sahnede bir yüze tıklayın.</p>
       <ul class="an-liste">${J.kosullar.map(kosulSatiri).join("")}</ul>
@@ -601,11 +604,15 @@ function solCiz(): void {
   });
   solAlan.querySelector("#analizAg")?.addEventListener("click", () => {
     const h = Number(solAlan!.querySelector<HTMLInputElement>("#analizH")!.value.trim().replace(",", "."));
-    if (h > 0) void yenidenAg(h);
+    const order = Number(solAlan!.querySelector<HTMLSelectElement>("#analizOrder")!.value);
+    if (h > 0) void yenidenAg(h, order);
     else {
       D.hata = "Eleman boyu sıfırdan büyük bir sayı olmalı";
       ciz();
     }
+  });
+  solAlan.querySelector("#analizOrder")?.addEventListener("change", (e) => {
+    void yenidenAg(D.J!.ag.h, Number((e.target as HTMLSelectElement).value));
   });
   solAlan.querySelector("#analizCoz")?.addEventListener("click", () => void coz());
   solAlan.querySelector("#analizYakinsama")?.addEventListener("click", () => void yakinsama());

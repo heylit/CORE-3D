@@ -4,6 +4,8 @@ rem Çift tıklayın. Tekrar çalıştırmak güvenlidir. "kur.bat /sessiz" sond
 rem Çıkış kodu: 0 = tam, 2 = eksikle çalışır, 1 = çalışmaz.
 setlocal EnableExtensions
 chcp 65001 >nul
+rem Python çıktısı UTF-8: yoksa Türkçe olmayan Windows'ta (cp1252) dosyaya / nul'a yönlenen "ş, ı, İ" hata verir.
+set "PYTHONUTF8=1"
 title Tezgah kurulumu
 set "SESSIZ="
 if /i "%~1"=="/sessiz" set "SESSIZ=1"
@@ -54,6 +56,13 @@ if errorlevel 1 (
   )
 )
 
+rem ---- 3b. katı modelleme gerçekten açılıyor mu (paket kurulu olup sürümü uyumsuz olabilir)
+"%PY%" -c "import geometry.part; from build123d import Box; assert abs(Box(1, 2, 3).volume - 6) < 1e-6" >> "%LOG%" 2>&1
+if errorlevel 1 (
+  call :yaz "kurulum: katı modelleme: OCCT açılamadı, STEP ve modelleme kapalı — kurulum\kurulum.log'a bakın, sonra kur.bat'ı yeniden çalıştırın"
+  set "KOD=2"
+)
+
 rem ---- 4. ön yüz (tezgah\arayuz\dist)
 if exist "%KOK%\tezgah\arayuz\dist\index.html" (
   call :yaz "ön yüz: derlenmiş, adım atlandı"
@@ -88,6 +97,8 @@ if not defined MASAUSTU set "MASAUSTU=%USERPROFILE%\Desktop"
 if not exist "%MASAUSTU%\" set "MASAUSTU=%USERPROFILE%\Desktop"
 set "BASLATICI=%MASAUSTU%\Tezgah.bat"
 > "%BASLATICI%" echo @echo off
+rem Yol UTF-8 yazılır: Türkçe karakterli klasör ancak chcp 65001 sonrası doğru okunur.
+>> "%BASLATICI%" echo chcp 65001 ^>nul
 >> "%BASLATICI%" echo rem Tezgah başlatıcısı (kurulum\kur.bat yazdı; yeniden kurulumda üzerine yazılır)
 >> "%BASLATICI%" echo call "%KOK%\kurulum\baslat.bat"
 if errorlevel 1 (

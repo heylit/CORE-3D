@@ -14,6 +14,7 @@ Geometri uydurmadır (ham malzeme üstü Z = 0, kesme Z < 0).
 from __future__ import annotations
 
 import math
+import os
 import re
 import shutil
 import subprocess
@@ -326,6 +327,7 @@ def rs274_moves(text: str, tmp_path) -> list[Canon]:
         text=True,
         timeout=60,
         stdin=subprocess.DEVNULL,
+        env={**os.environ, "HOME": str(tmp_path)},  # $HOME/.tool.mmap paralel koşularda paylaşılmasın
     )
     moves: list[Canon] = []
     p = np.zeros(3)

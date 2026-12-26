@@ -53,8 +53,8 @@ export interface SurukleBaglami {
   onizlemeK(): number | null | undefined;
   /** Önizleme katısı (SPEC 26 ağ ikilisi). */
   onizle(ag: ArrayBuffer): void;
-  /** Kayıtlı modelin katısını geri getirir. */
-  geriYukle(): Promise<void>;
+  /** Kayıtlı modelin katısını geri getirir; yanıt geldiğinde `gecerli()` değilse (yeni sürükleme başladı) göstermez. */
+  geriYukle(gecerli: () => boolean): Promise<void>;
   /** Modeli tek geri al kaydıyla yazar. */
   yaz(m: ModelJ, etiket: string): Promise<void>;
   hata(e: unknown): void;
@@ -121,6 +121,7 @@ export class OlcuTutamaklari {
   private sira = new SiraSayaci();
   private agSira = new SiraSayaci();
   private agUcta = false;
+  private onizlendi = false; // sahnede kayıtlı olmayan bir katı duruyor
   private farkUcta: AbortController | null = null;
   private farkIste = geciktir<Oturum>((o) => void this.farkGetir(o).catch((e) => this.onizlemeHatasi(o, e)));
   private k = 0;
@@ -159,12 +160,26 @@ export class OlcuTutamaklari {
     this.b.ciz();
   }
 
+  /** Seçim ya da model değişiyor: eski tutamaklar yenileri gelene kadar tutulamaz. Yazma sürerken kalırlar. */
+  bosalt(): void {
+    if (this.oturum?.bitiyor) return;
+    this.odak = this.odaktaki();
+    this.birak();
+    this.dugmeleriSil();
+    this.yukleme.yeni();
+    this.b.ciz();
+  }
+
+  private odaktaki(): TutamakJ | null {
+    return this.T.find(({ dugme }) => dugme === document.activeElement)?.t ?? this.odak;
+  }
+
   /** Seçili adımın tutamaklarını sunucudan alır. Bu sınıfın yazdığı değişiklikten sonra fark paneli kalır. */
   async yukle(modelAdi: string, k: number, kurulur: boolean): Promise<void> {
     if (this.farkiKoru !== k) this.panelGoster(false);
     // Düğmeler yenilenince klavye odağı aynı ölçünün tutamağında kalsın.
-    const odak = this.T.find(({ dugme }) => dugme === document.activeElement)?.t ?? this.odak;
-    this.odak = this.k === k ? odak : null;
+    this.odak = this.k === k ? this.odaktaki() : null;
+    this.onizlendi = false; // çağıran kayıtlı katıyı gösterdi
     this.birak();
     this.dugmeleriSil();
     this.modelAdi = modelAdi;
@@ -365,6 +380,7 @@ export class OlcuTutamaklari {
           const ag = await (await gonder("surukle/ag", { ...this.govde(o), k })).arrayBuffer();
           if (this.agSira.gecerli(s) && this.oturum === o) {
             this.b.onizle(ag);
+            this.onizlendi = true;
             this.b.ciz();
           }
         } catch (e) {
@@ -430,13 +446,20 @@ export class OlcuTutamaklari {
   private async vazgec(): Promise<void> {
     const o = this.oturum;
     if (!o) return;
-    const degisti = o.deger !== o.t.deger;
+    const degisti = this.onizlendi || o.deger !== o.t.deger;
     this.birak();
     this.panelGoster(false);
     this.degerYaz(o.dugme, o.t, o.t.deger);
     this.konumla();
     this.b.ciz();
-    if (degisti) await this.b.geriYukle().catch((e) => this.b.hata(e));
+    if (!degisti) return;
+    const bos = () => this.oturum === null;
+    try {
+      await this.b.geriYukle(bos);
+      if (bos()) this.onizlendi = false;
+    } catch (e) {
+      this.b.hata(e);
+    }
   }
 
   // ------------------------------------------------------------------ fark paneli

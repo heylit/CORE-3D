@@ -470,8 +470,8 @@ class Kabuk:
             if p.suffix != pj.UZANTI:
                 raise ProjeError(f"proje dosyası {pj.UZANTI} uzantılı olmalı: {p.name}")
             if not p.is_absolute():
-                VARSAYILAN_KLASOR.mkdir(parents=True, exist_ok=True)
                 p = VARSAYILAN_KLASOR / p
+                p.parent.mkdir(parents=True, exist_ok=True)  # "klasor/ad.3dc" yazılabilsin
             pj.kaydet(self.proje, p)
             self._yol = str(hedef) if Path(str(hedef)).is_absolute() else str(p)
             self._kirli = False

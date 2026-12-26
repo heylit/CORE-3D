@@ -201,7 +201,7 @@ export class GcodePaneli {
     private ustune: (satir: number) => void,
     private tikla: (satir: number) => void,
     /** Listenin üstündeki araç çubuğu (indir, kopyala). */
-    private arac: (is: Is) => HTMLElement,
+    private arac: ((is: Is) => HTMLElement) | null = null,
   ) {}
 
   kur(is: Is): void {
@@ -236,7 +236,7 @@ export class GcodePaneli {
       const d = (e.target as HTMLElement).closest<HTMLElement>("[data-satir]");
       if (d) this.tikla(Number(d.dataset.satir));
     });
-    this.kap.replaceChildren(this.arac(is), g);
+    this.kap.replaceChildren(...(this.arac ? [this.arac(is)] : []), g);
     this.etkin = -1;
   }
 

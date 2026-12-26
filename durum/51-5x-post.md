@@ -3,22 +3,20 @@
 Dal: `claude/project-thread-vlfay8` (iskelet: `claude/project-thread-t2yott`, PR #151) · Oturum: bulut
 
 ## Sıradaki adım
-K7 testinin hız beklentisi düzeltilmeli (kullanıcı onayı + ayrı test oturumu); sonra gerçek tezgâhta kuru koşu.
+Gerçek tezgâhta kuru koşu; çıkışı Tezgah arayüzüne bağlamak (ayrı iş).
 
 ## Test durumu
 | Tarih | Geçen | Kalan | Not |
 |---|---|---|---|
 | 2026-10-18 | 0 | K1–K9 | iskelet |
-| 2026-12-26 | K1–K6, K8, K9 | K7 | K7'nin beklentisi `rs274` davranışına uymuyor (aşağıda). |
+| 2026-12-26 | K1–K9 | – | K7 LinuxCNC 2.9.9 `rs274` ile yerelde koştu. |
 
-Testler ayrı oturumda yazıldı (`ad0bd69`, `65427d1`, `1f5b35c`), cherry-pick edildi; kod oturumu test dosyasına dokunmadı.
+Testler ayrı oturumda yazıldı (`ad0bd69`, `65427d1`, `1f5b35c`, `f865c7c`), cherry-pick edildi; kod oturumu test dosyasına dokunmadı.
 
-### K7 ve LinuxCNC 2.9.9 (yerelde kaynaktan derlendi)
-- Test G93 hareketlerini `SET_FEED_MODE(…, 1)` ile arar; LinuxCNC G93'te de 0 yazar, 1 yalnız G95'tir.
-  Bu yüzden 0 hareket bulur ve düşer.
-- Test kanonik F'nin yazılan F ile aynı olmasını ister; LinuxCNC `F · yol boyu` yazar (XYZ boyu, XYZ durursa açı).
-- Geçici betikle 65 + 118 hareket karşılaştırıldı: XYZ ≤ 0,0005 mm, döner ≤ 0,0005° (yazılan ondalık),
-  hız `F · yol boyu` ile göreli 5e-6 içinde.
+### K7 ve LinuxCNC 2.9.9
+- LinuxCNC `G93`'te `SET_FEED_MODE` 0 yazar (1 yalnız `G95`) ve kanonik hızı `F · blok boyu` olarak verir. Testin ve
+  SPEC'in "F aynen" beklentisi buna göre düzeltildi (kullanıcı onayı 2026-12-26; ayrı test oturumu).
+- Kapsam yalnız Fanuc biçiminde TCP kapalı çıkıştır; TCP açık çıkışı yalnız kendi okuyucumuz denetler.
 
 ## Kararlar ve varsayımlar
 - SPEC metni taslaktan alındı; açık sorular "Kararlar" bölümüne öneriyle işlendi (CYCLE800 güncel 840D sl,

@@ -64,7 +64,10 @@ def _durum(ad: str) -> _Durum:
 def _ag(ad: str, tanim: ak.AnalizTanimi) -> ak.Ag:
     anahtar = (ad, float(tanim.h), int(tanim.max_nodes))
     if anahtar not in _aglar:
-        _aglar[anahtar] = ak.ag_kur(tanim)
+        try:
+            _aglar[anahtar] = ak.ag_kur(tanim)
+        except OSError as e:  # gmsh paketi var, sistem kütüphanesi (ör. libGLU) yok
+            raise ModelError(f"gmsh yüklenemedi: {e}. Eksik sistem kütüphanesini kurun") from e
     return _aglar[anahtar]
 
 
@@ -120,7 +123,11 @@ def sec(ad: str, govde: dict) -> dict:
             s = ak.silindir_secimi(d.tanim, a, c["nokta"], c["eksen"], c["r"])
         else:
             raise ModelError('Seçim gövdesi {"ucgen": j} ya da {"silindir": {nokta, eksen, r}} olmalı')
+        c, y = _cozum(d), _yakin(d)
         d.tanim = ak.secim_ekle(d.tanim, s)
+        # Seçim, koşula bağlanana kadar yükü ve mesneti değiştirmez: çözüm ve yakınsama geçerli kalır.
+        d.cozum = None if c is None else (d.tanim, c)
+        d.yakin = None if y is None else (d.tanim, y)
         return _json(ad)
 
 

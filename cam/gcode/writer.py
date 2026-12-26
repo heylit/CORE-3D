@@ -15,12 +15,14 @@ Tezgâh güvenliği (SPEC 04 Ek B):
 - Op başı `G0 X Y Z<safe_z>`; op başı daha alçaksa iniş ayrı satırda (`Z<z0>`).
 - İş mili dönerken takım değiştirilmez: `T` satırından önce `M5`.
 - `Dialect.tool_length_comp` ise (Fanuc) takım değişiminden sonraki ilk satır `G0 G43 X Y Z H<n>`.
+- `Dialect.full_circle` değilse (GRBL) tam daire (düz ve helis) iki yarım yay olarak yazılır.
 - Yuvarlanınca uçları aynı noktaya düşen kısa yay (süpürme < π) tam daire olmasın diye G1 yazılır.
 """
 
 from __future__ import annotations
 
 import math
+from dataclasses import replace
 
 from cam.gcode.cycles import DrillOp
 from cam.gcode.dialect import GRBL, Dialect
@@ -29,6 +31,16 @@ from cam.model import ARCS, Z_AXIS, CamError, FeedMode, LatheTool, Move, MoveTyp
 from cam.setups import check_setup, clearance_height
 
 AXES = ("X", "Y", "Z")
+
+
+def yarim_yaylar(p0: tuple[float, float, float], m: Move, decimals: int) -> tuple[Move, Move]:
+    """Tam daireyi (düz veya helis) iki yarım yaya böler; p0: yuvarlanmamış başlangıç.
+
+    Orta nokta başlangıcın merkeze göre karşısıdır: X, Y = 2c − p0, Z = (z0 + z1)/2."""
+    orta = (2 * m.center[0] - p0[0], 2 * m.center[1] - p0[1], (p0[2] + m.end[2]) / 2)
+    if all(fmt(orta[i], decimals) == fmt(p0[i], decimals) for i in (0, 1)):
+        raise CamError(f"Tam daire yazılamaz: çapı koordinat basamağından ({decimals} ondalık) küçük")
+    return replace(m, end=orta), m
 
 
 class _Writer:
@@ -155,9 +167,18 @@ class _Writer:
         return cross > 0 if m.type is MoveType.ARC_CCW else cross < 0
 
     def move(self, m: Move) -> None:
-        """Tek hareket: değişen G, değişen eksenler, yayda I J, değişen F."""
+        """Bir model hareketi: değişen G, değişen eksenler, yayda I J, F; GRBL'de tam daire iki satır."""
         if m.type in ARCS and self.tiny_arc(m):
             m = Move(MoveType.LINEAR, m.end, m.feed)  # kiriş ≤ 2ε: G1 yeterli
+        if m.type in ARCS and not self.d.full_circle:
+            if all(self.c(m.end[i]) == self.c(self.state.pos[i]) for i in (0, 1)):
+                for yarim in yarim_yaylar(self.p_true, m, self.d.decimals):
+                    self.emit_move(yarim)
+                return
+        self.emit_move(m)
+
+    def emit_move(self, m: Move) -> None:
+        """Hareketin tek satırı (bölme ve G1 kararı `move`'da verilmiştir)."""
         g = m.type.value
         words = [] if self.state.motion == g else [g]
         axes = self.axis_words(m.end)

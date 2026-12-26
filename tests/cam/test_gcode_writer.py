@@ -18,6 +18,8 @@ sonunda ve op geçişlerinde güvenli Z'ye geri çekme, takım değişiminden ö
 
 from __future__ import annotations
 
+import re
+
 import pytest
 
 from cam.gcode import FANUC, GRBL, write
@@ -228,8 +230,9 @@ def test_arc_always_writes_I_J_and_full_circle():
     """Ek A: yayda I ve J her zaman (0 olsa da), X/Y/Z sadece değiştiyse.
 
     Başlangıç (0,0,-1), merkez (5,0):
-      tam daire (bitiş = başlangıç): I = 5 − 0 = 5, J = 0 − 0 = 0 → `G2 I5. J0. F500.`
+      tam daire (bitiş = başlangıç): Fanuc'ta I = 5 − 0 = 5, J = 0 − 0 = 0 → `G2 I5. J0. F500.`
       helis tam daire Z −1 → −3:                                 → `Z-3. I5. J0.` (G2 modal)
+      GRBL bunları iki yarım yay yazar: orta (10, 0), helis ortası Z −2; ikinci yarıda I = 5 − 10 = −5.
       yarım daire (10,0,-3) G3, merkez (5,0): I = 5 − 0 = 5, J = 0 → `G3 X10. I5. J0.`
     """
     tp = Toolpath(
@@ -243,10 +246,15 @@ def test_arc_always_writes_I_J_and_full_circle():
             Move(G3, (10.0, 0.0, -3.0), feed=500.0, center=(5.0, 0.0)),
         ],
     )
+    fanuc = write([tp], FANUC)
+    for s in ("G2 I5. J0. F500.", "Z-3. I5. J0.", "G3 X10. I5. J0."):
+        assert re.search(rf"^N\d+ {re.escape(s)}$", fanuc, re.M), s
     assert body(write([tp], GRBL))[2:] == [
         "G0 X0. Y0. Z-1.",
-        "G2 I5. J0. F500.",
-        "Z-3. I5. J0.",
+        "G2 X10. I5. J0. F500.",
+        "X0. I-5. J0.",
+        "X10. Z-2. I5. J0.",
+        "X0. Z-3. I-5. J0.",
         "G3 X10. I5. J0.",
         "G0 Z-1.",  # Ek B: güvenli Z = op başı Z−1'e geri çekme
     ]

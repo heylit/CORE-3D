@@ -18,6 +18,28 @@ interface Kontrolor {
   rpm_max: number;
   feed_max: number;
   tool_slots: number | null;
+  /** Dilde takım değişiminden önce makine Z'sine çekilme satırı var. */
+  cekilme: boolean;
+}
+
+interface Takim {
+  T: number;
+  ad: string;
+  kesici_boy: number;
+  boy: number | null;
+}
+
+/** Bu işi bu tezgâha gönderirken hangi ölçüler girilmeli. */
+interface OlcuIstegi {
+  takimlar: Takim[];
+  boy_gerekli: boolean;
+  sifir_gerekli: boolean;
+  wcs: string;
+}
+
+interface Olcu {
+  boylar: Record<string, number>;
+  sifir: [number, number, number] | null;
 }
 
 interface Onizleme {
@@ -98,6 +120,20 @@ function hatirla(yaz?: { tezgah: string; operator: string }): { tezgah?: string;
   }
 }
 
+/** Bu tezgâhta bu iş için son girilen ölçüler; onay kutusu yeniden kontrol ettirir. */
+function olcuHatirla(tezgah: string, is: string, yaz?: Olcu): Partial<Olcu> {
+  const anahtar = `${HATIRLA}.olcu.${tezgah}.${is}`;
+  try {
+    if (yaz) localStorage.setItem(anahtar, JSON.stringify(yaz));
+    return JSON.parse(localStorage.getItem(anahtar) ?? "{}");
+  } catch {
+    return {};
+  }
+}
+
+const EKSENLER = ["x", "y", "z"] as const;
+const olcuGirdisi = (deger: number | null | undefined) => el("input", { type: "number", step: "any", value: deger == null ? "" : String(deger) });
+
 /** Gönderme penceresini açar. `is`: açık işin adı; `api`: freze ekranının istemcisi. */
 export function gonderPenceresi(is: string, isBasligi: string, api: EkranApi): void {
   const kutu = el("dialog", { className: "kb-kutu gn-kutu" });
@@ -130,11 +166,15 @@ export function gonderPenceresi(is: string, isBasligi: string, api: EkranApi): v
     const klasor = el("input", { type: "text", autocomplete: "off", spellcheck: false, placeholder: "E:\\ ya da \\\\sunucu\\programlar" });
     const sayi = () => el("input", { type: "number", min: "1", step: "any" });
     const [rpm, F, yuva] = [sayi(), sayi(), sayi()];
+    const kurs = EKSENLER.map((e) => [e, olcuGirdisi(null), olcuGirdisi(null)] as const);
+    const cekilme = olcuGirdisi(null);
+    const cekilmeAlani = alan("Takım değişim Z'si (G53)", cekilme, "tezgah-cekilme", "Takım değişmeden önce çekilinen makine Z'si, çoğu tezgâhta 0", true);
     const doldur = () => {
       const k = kontrolorler.find((x) => x.kontrolor === kontrolor.value);
       rpm.value = String(k?.rpm_max ?? "");
       F.value = String(k?.feed_max ?? "");
       yuva.value = String(k?.tool_slots ?? "");
+      cekilmeAlani.hidden = !k?.cekilme;
     };
     kontrolor.addEventListener("change", doldur);
     doldur();
@@ -142,6 +182,10 @@ export function gonderPenceresi(is: string, isBasligi: string, api: EkranApi): v
     const kaydet = dugme("Tezgâhı ekle", "tezgah-kaydet", async () => {
       kaydet.disabled = true;
       try {
+        const dolu = kurs.flatMap(([, a, b]) => [a, b]).filter((g) => g.value.trim() !== "").length;
+        if (dolu !== 0 && dolu !== 6) throw new Error("Eksen kursunun altı değerini de girin ya da hepsini boş bırakın.");
+        const z = cekilmeAlani.hidden || cekilme.value.trim() === "" ? null : cekilme.valueAsNumber;
+        if (z !== null && dolu === 0) throw new Error("Takım değişim Z'si için eksen kursunu da girin.");
         const t = await api.postJson<Tezgah>("gonder/hedef", {
           ad: ad.value,
           kontrolor: kontrolor.value,
@@ -149,6 +193,8 @@ export function gonderPenceresi(is: string, isBasligi: string, api: EkranApi): v
           rpm_max: rpm.valueAsNumber,
           feed_max: F.valueAsNumber,
           tool_slots: yuva.value.trim() === "" ? null : yuva.valueAsNumber,
+          kurs: dolu ? Object.fromEntries(kurs.map(([e, a, b]) => [e, [a.valueAsNumber, b.valueAsNumber]])) : null,
+          tool_change_z: z,
         });
         await ac(t.ad);
       } catch (e) {
@@ -169,6 +215,17 @@ export function gonderPenceresi(is: string, isBasligi: string, api: EkranApi): v
         alan("En yüksek devir (dev/dk)", rpm, "tezgah-rpm"),
         alan("En yüksek ilerleme (mm/dk)", F, "tezgah-feed"),
         alan("Takım yuvası sayısı", yuva, "tezgah-yuva", "Magazin yoksa boş bırakın"),
+      ),
+      el("h3", { textContent: "Eksen kursu (makine koordinatı, mm)" }),
+      el("p", { className: "gn-alt", textContent: "Girerseniz her gönderimde takım boyları ve iş sıfırı sorulur, hareketlerin kursa sığdığı denetlenir. Boş bırakırsanız bu denetim yapılmaz." }),
+      el(
+        "div",
+        { className: "gn-form" },
+        ...kurs.flatMap(([e, a, b]) => [
+          alan(`${e.toUpperCase()} en az`, a, `tezgah-${e}-min`),
+          alan(`${e.toUpperCase()} en çok`, b, `tezgah-${e}-max`),
+        ]),
+        cekilmeAlani,
       ),
       kutuCiz("uyari", "Sınırları tezgâhın kılavuzundan girin", ["Dolu gelen sayılar örnektir, sizin tezgâhınızın değerleri değildir. Yeni tezgâh “doğrulanmamış” olarak kaydedilir."], "tezgah-uyari"),
       hata,
@@ -193,12 +250,60 @@ export function gonderPenceresi(is: string, isBasligi: string, api: EkranApi): v
     noAlani.append(noNotu);
     const sonuc = el("div");
     sonuc.setAttribute("aria-live", "polite");
-    let hazir: { o: Onizleme; onay: HTMLInputElement; ez: HTMLInputElement | null; gerekce: HTMLInputElement | null } | null = null;
+    const olcuYeri = el("div");
+    let istek: OlcuIstegi | null = null; // seçili tezgâhın istediği ölçüler
+    let boyGirdi = new Map<number, HTMLInputElement>();
+    let sifirGirdi: HTMLInputElement[] = [];
+    let hazir: { o: Onizleme; olcu: Olcu | null; onay: HTMLInputElement; ez: HTMLInputElement | null; gerekce: HTMLInputElement | null } | null = null;
     let sira = 0; // yarışan önizlemelerde yalnız sonuncusu gösterilir
     let bekle = 0;
     let gonderiliyor = false;
 
     const dosyaAdi = () => (adAlani.hidden || ad.value.trim() === "" ? null : ad.value.trim());
+
+    /** Girilen ölçüler; gerekmiyorsa null, eksikse undefined. */
+    const olcuOku = (): Olcu | null | undefined => {
+      if (!istek?.boy_gerekli) return null;
+      const boylar = [...boyGirdi].map(([T, g]) => [T, g.valueAsNumber] as const);
+      const sifir = sifirGirdi.map((g) => g.valueAsNumber);
+      if (boylar.some(([, L]) => !Number.isFinite(L)) || sifir.some((v) => !Number.isFinite(v))) return undefined;
+      return { boylar: Object.fromEntries(boylar), sifir: istek.sifir_gerekli ? (sifir as [number, number, number]) : null };
+    };
+
+    /** Seçili tezgâh takım boyu ya da iş sıfırı istiyorsa girdilerini çizer. */
+    function olcuCiz(t: Tezgah, i: OlcuIstegi): void {
+      istek = i;
+      boyGirdi = new Map();
+      sifirGirdi = [];
+      olcuYeri.replaceChildren();
+      if (!i.boy_gerekli) return;
+      const son = olcuHatirla(t.ad, is);
+      const grbl = t.kontrolor === "grbl";
+      const boyAlanlari = i.takimlar.map((k) => {
+        const g = olcuGirdisi(son.boylar?.[k.T] ?? k.boy);
+        boyGirdi.set(k.T, g);
+        return alan(`T${k.T} · ${k.ad}`, g, `gonder-boy-${k.T}`);
+      });
+      olcuYeri.append(
+        el("h3", { textContent: "Takım boyları (mm)" }),
+        el("p", { className: "gn-alt", textContent: "İş mili ölçü hattından takım ucuna. Tezgâhın takım boyu tablosundaki değerlerle aynı olmalı." }),
+        el("div", { className: "gn-form" }, ...boyAlanlari),
+      );
+      if (i.sifir_gerekli) {
+        sifirGirdi = EKSENLER.map((_, n) => olcuGirdisi(son.sifir?.[n]));
+        olcuYeri.append(
+          el("h3", { textContent: `İş sıfırı ${i.wcs} (makine koordinatı, mm)` }),
+          el("p", {
+            className: "gn-alt",
+            textContent: grbl
+              ? `Z'yi ilk takım (T${i.takimlar[0].T}) takılıyken ölçün; diğer takımların boy farkı programa yazılır.`
+              : `Tezgâhın ${i.wcs} satırındaki değerler.`,
+          }),
+          el("div", { className: "gn-form uc" }, ...EKSENLER.map((e, n) => alan(e.toUpperCase(), sifirGirdi[n], `gonder-sifir-${e}`))),
+        );
+      }
+      for (const g of [...boyGirdi.values(), ...sifirGirdi]) g.addEventListener("input", () => degisti(350));
+    }
 
     const tamam = () =>
       !gonderiliyor &&
@@ -209,7 +314,7 @@ export function gonderPenceresi(is: string, isBasligi: string, api: EkranApi): v
 
     const gonder = dugme("Dosyayı gönder", "gonder-onayla", async () => {
       if (!tamam()) return;
-      const { o, ez, gerekce } = hazir!;
+      const { o, olcu, ez, gerekce } = hazir!;
       gonderiliyor = true;
       yenile();
       try {
@@ -221,7 +326,9 @@ export function gonderPenceresi(is: string, isBasligi: string, api: EkranApi): v
           ezme: ez !== null,
           gerekce: gerekce?.value.trim() ?? "",
           ozet: o.ozet,
+          olcu,
         });
+        if (olcu) olcuHatirla(tezgah.value, is, olcu);
         hatirla({ tezgah: tezgah.value, operator: operator.value.trim() });
         bitti(y.yol, y.sonuc, o.dogrulanmis);
       } catch (e) {
@@ -236,7 +343,7 @@ export function gonderPenceresi(is: string, isBasligi: string, api: EkranApi): v
     }, "birincil");
     const yenile = () => {
       gonder.disabled = !tamam();
-      for (const g of [tezgah, operator, no, ad]) g.disabled = gonderiliyor;
+      for (const g of [tezgah, operator, no, ad, ...boyGirdi.values(), ...sifirGirdi]) g.disabled = gonderiliyor;
     };
 
     /** Girdi değişti: eski önizleme ve onay hemen düşer, yenisi istenir. */
@@ -262,19 +369,35 @@ export function gonderPenceresi(is: string, isBasligi: string, api: EkranApi): v
         sonuc.replaceChildren(kutuCiz("hata", "Program numarası gerekli", ["Tam sayı girin."], "gonder-hata"));
         return;
       }
+      if (istek === null) {
+        try {
+          const i = await api.getJson<OlcuIstegi>(`${encodeURIComponent(is)}/gonder/olcu?${new URLSearchParams({ tezgah: t.ad })}`);
+          if (n !== sira || !kutu.open) return;
+          olcuCiz(t, i);
+        } catch (e) {
+          if (n === sira && kutu.open) sonuc.replaceChildren(kutuCiz("hata", "Takım bilgisi okunamadı", [hataMetni(e)], "gonder-hata"));
+          return;
+        }
+      }
+      const olcu = olcuOku();
+      if (olcu === undefined) {
+        sonuc.replaceChildren(kutuCiz("uyari", "Ölçüler eksik", ["Program denetlenmeden önce yukarıdaki bütün ölçüleri girin."], "gonder-olcu-eksik"));
+        return;
+      }
       const q = new URLSearchParams({ tezgah: t.ad, program_no: String(no.valueAsNumber) });
       const a = dosyaAdi();
       if (a !== null) q.set("dosya_adi", a);
+      if (olcu) q.set("olcu", JSON.stringify(olcu));
       try {
         const o = await api.getJson<Onizleme>(`${encodeURIComponent(is)}/gonder/onizle?${q}`);
-        if (n === sira && kutu.open) onizlemeCiz(o);
+        if (n === sira && kutu.open) onizlemeCiz(o, olcu);
       } catch (e) {
         if (n === sira && kutu.open)
           sonuc.replaceChildren(kutuCiz("hata", "Program denetimden geçmedi, gönderilemez", [hataMetni(e)], "gonder-hata"));
       }
     }
 
-    function onizlemeCiz(o: Onizleme): void {
+    function onizlemeCiz(o: Onizleme, olcu: Olcu | null): void {
       const kutular: HTMLElement[] = [];
       if (!o.dogrulanmis)
         kutular.push(
@@ -310,18 +433,26 @@ export function gonderPenceresi(is: string, isBasligi: string, api: EkranApi): v
       }
       const pre = el("pre", { textContent: o.metin, tabIndex: 0 });
       pre.dataset.testid = "gonder-metin";
-      hazir = { o, onay, ez, gerekce };
+      hazir = { o, olcu, onay, ez, gerekce };
       sonuc.replaceChildren(
         el("p", { className: "gn-yol" }, el("b", { textContent: "Yazılacak dosya: " }), o.yol),
         el("details", {}, el("summary", { textContent: `Yazılacak programı gör (${o.metin.trimEnd().split("\n").length} satır)` }), pre),
         ...kutular,
         ...ezme,
-        el("label", { className: "gn-onay" }, onay, "Uyarıları okudum. Programı tezgâhta çalıştırmadan önce kontrol edeceğim."),
+        el("label", { className: "gn-onay" }, onay, olcu
+          ? "Uyarıları okudum. Takım boyları ve iş sıfırı şu an tezgâhtakilerle aynı. Programı çalıştırmadan önce kontrol edeceğim."
+          : "Uyarıları okudum. Programı tezgâhta çalıştırmadan önce kontrol edeceğim."),
       );
       yenile();
     }
 
-    tezgah.addEventListener("change", () => degisti(0));
+    tezgah.addEventListener("change", () => {
+      istek = null;
+      olcuYeri.replaceChildren();
+      boyGirdi.clear();
+      sifirGirdi = [];
+      degisti(0);
+    });
     no.addEventListener("input", () => degisti(350));
     ad.addEventListener("input", () => degisti(350));
     operator.addEventListener("input", yenile);
@@ -357,6 +488,7 @@ export function gonderPenceresi(is: string, isBasligi: string, api: EkranApi): v
         noAlani,
         adAlani,
       ),
+      olcuYeri,
       sonuc,
       gecmis,
       el("div", { className: "kb-eylem" }, dugme("Vazgeç", "gonder-kapat", kapat), gonder),

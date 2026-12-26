@@ -27,17 +27,21 @@ Her eleman modülü şu fonksiyonları sağlar (sözleşme):
         (specs/68a-burkulma.md).
         Sağlamayan eleman tipi core.burkulma'da ModelError verir.
 
+    kt(element, model, k) -> np.ndarray              (isteğe bağlı; ısıl eleman)
+        Isıl iletkenlik matrisi, düğüm başına bir sıcaklık serbestliği (specs/56-isil-analiz.md).
+
 ke ve dofs her elemanda zorunludur.
 
 Yeni eleman eklemek = bu klasöre bir dosya + aşağıdaki sözlüğe bir satır.
 assembly.py ve solver.py'ye DOKUNULMAZ.
 """
 
-from core.elements import bar1d, tet4
+from core.elements import bar1d, tet4, tet10
 
 ELEMENTS = {
     "bar1d": bar1d,
     "tet4": tet4,
+    "tet10": tet10,
 }
 
 

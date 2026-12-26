@@ -9,6 +9,7 @@ import type { Kontrol, Nokta3 } from "../tipler";
 import "./model.css";
 import { DfmPaneli } from "./model_dfm";
 import { OLCU_ADI, TUR_ADI, adimPaneli, el, olcuListesi, olcuTurleri } from "./model_adim";
+import { OlcuTutamaklari } from "./model_surukle";
 import type { EkranModulu, Kabuk, Komut } from "./tip";
 
 const AD = "model";
@@ -171,6 +172,7 @@ let grup: THREE.Group | null = null;
 const parcaG = new THREE.Group();
 const eskizG = new THREE.Group();
 let girdi: HTMLInputElement | null = null;
+let tutamaklar: OlcuTutamaklari | null = null; // SPEC 62
 let dfm: DfmPaneli | null = null;
 let kutu: HTMLElement | null = null; // girdi, ek alanlar ve Uygula
 
@@ -892,12 +894,12 @@ async function surukleGonder(s: Surukle, son: boolean): Promise<void> {
  * Modeli kaydeder (projede tek geri al kaydı, adı `etiket`). Çalışan bir modeli kurulamaz hale getiren
  * değişiklik sunucuda reddedilir: model ve eskiz olduğu gibi kalır, nedeni yazılır.
  */
-async function modelYaz(m: ModelJ, etiket: string, k = m.adimlar.length): Promise<void> {
+async function modelYaz(m: ModelJ, etiket: string, k: number | (() => number) = m.adimlar.length): Promise<void> {
   const basliklar: Record<string, string> = { "X-Tezgah-Etiket": encodeURIComponent(`Model: ${etiket}`) };
   if (S.rapor?.hata === null) basliklar["X-Tezgah-Kati"] = "1";
   const J = await istek<{ rapor: Rapor; hacim: number | null }>("PUT", "", m, undefined, basliklar);
   degisiklikBildir(`Model: ${etiket}`);
-  await goster(m, J, k);
+  await goster(m, J, typeof k === "number" ? k : k());
 }
 
 async function goster(m: ModelJ, J: { rapor: Rapor; hacim: number | null }, k = m.adimlar.length): Promise<void> {
@@ -907,8 +909,15 @@ async function goster(m: ModelJ, J: { rapor: Rapor; hacim: number | null }, k = 
   S.k = Math.min(k, m.adimlar.length);
   S.mesaj = null;
   await agYukle();
+  await tutamakYukle();
   panelleriCiz();
   void dfm?.degisti(S.hacim !== null);
+}
+
+/** SPEC 62: seçili adımın sahnedeki ölçü tutamakları. Alınamaması modeli göstermeyi engellemez. */
+async function tutamakYukle(): Promise<void> {
+  const kurulur = S.rapor !== null && S.rapor.adimlar.length >= S.k && S.rapor.adimlar.slice(0, S.k).every((a) => a.hata === null);
+  await tutamaklar?.yukle(S.model!.ad, S.k, kurulur).catch(hataYaz);
 }
 
 /** Sunucudaki modeli ekrana getirir; projeyi değiştirmez. */
@@ -949,6 +958,7 @@ async function gecmiseGit(k: number): Promise<void> {
   S.k = Math.max(0, Math.min(S.model.adimlar.length, k));
   panelleriCiz();
   await agYukle();
+  await tutamakYukle();
 }
 
 /** Etkin eskizi adım listesine koyar (yeniyse geçmişteki konuma ekler, düzenleniyorsa yerine yazar). */
@@ -1648,12 +1658,14 @@ function mufettisCiz(): void {
       }),
     );
   }
+  if (tutamaklar?.panelAcik && !S.eskiz) kap.append(tutamaklar.panel);
   if (dfm && !S.eskiz) kap.append(dfm.kutu); // eskiz çizerken panel dar: bulgular gizli
   K.mufettis(kap);
   K.kanitlar(S.rapor?.kontroller ?? []);
 }
 
 function hudCiz(): void {
+  tutamaklar?.goster(S.eskiz === null && S.arac === null && !S.yuzBekle);
   const b = $("#hudBaslik");
   b.replaceChildren(
     el("b", undefined, S.eskiz ? "Eskiz" : "Model"),
@@ -1720,6 +1732,28 @@ const ekran: EkranModulu = {
     S.hazir = false;
     grup = K.sahne.katman(AD);
     grup.add(parcaG, eskizG);
+    const sahne = K.sahne;
+    const olcu = new OlcuTutamaklari({
+      kap: $("#sahneKap"),
+      kamera: sahne.kamera,
+      tuval: tuval(),
+      grup,
+      ciz: () => sahne.ciz(),
+      onizlemeK: () => (katiVar(S.k) ? S.k : katiVar(S.model!.adimlar.length) ? null : undefined),
+      onizle: agKur,
+      geriYukle: agYukle,
+      yaz: (m, etiket) => sirala(() => modelYaz(m, etiket, () => S.k)),
+      hata: hataYaz,
+      panelAcildi: mufettisCiz,
+    });
+    tutamaklar = olcu;
+    const kameraDegisti = () => olcu.konumla();
+    sahne.kontrol.addEventListener("change", kameraDegisti);
+    temizlik.push(() => {
+      sahne.kontrol.removeEventListener("change", kameraDegisti);
+      olcu.kapat();
+      tutamaklar = null;
+    });
     dfm = new DfmPaneli({
       grup,
       ciz: () => K?.sahne.ciz(),
@@ -1749,6 +1783,8 @@ const ekran: EkranModulu = {
       gecmisK: () => S.k,
       adimSayisi: () => S.model?.adimlar.length ?? 0,
       agBayt: () => S.agBayt,
+      tutamaklar: () => tutamaklar?.kanca() ?? [],
+      surukleniyor: () => tutamaklar?.surukleniyor() ?? false,
     };
     Object.defineProperties(K.kanca, Object.getOwnPropertyDescriptors(kancaAlanlari));
 
@@ -1821,7 +1857,8 @@ const ekran: EkranModulu = {
   async tazele(): Promise<void> {
     if (!K) return;
     if (S.eskiz) eskizBitir(); // proje altından değişti (ör. başka proje açıldı)
-    await sirala(() => modelCek());
+    // Geçmişte bir adıma bakılıyorsa orada kalınır (ör. sürüklenen ölçü geri alınınca tutamağı görünür kalsın).
+    await sirala(() => modelCek(S.model && S.k < S.model.adimlar.length ? S.k : undefined));
   },
 
   komutlar,

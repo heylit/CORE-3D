@@ -158,9 +158,15 @@ class GocKaydi:
 GOCLER = GocKaydi()  # varsayılan kayıt; ekranlar içe aktarılırken doldurur
 
 
+ONERI_SURUM = "Tezgah'ı güncelleyin ya da dosyayı yazan sürümle açın"
+
+
 def _surum_hatasi(dosya: str, yer: str, ne: str, bulunan: int, guncel: int) -> ProjeError:
-    """B1 hata biçimi: "<dosya adı>: <bolum|dosya>: <ne oldu> (sema <bulunan>, beklenen ≤ <güncel>)"."""
-    return ProjeError(f"{dosya}: {yer}: {ne} (sema {bulunan}, beklenen ≤ {guncel})")
+    """B1 hata biçimi: "<dosya adı>: <bolum|dosya>: <ne oldu> (sema <bulunan>, beklenen ≤ <güncel>)".
+
+    Sonuna SPEC 54 §1 önerisi (` — <ne yapılabilir>`) eklenir.
+    """
+    return ProjeError(f"{dosya}: {yer}: {ne} (sema {bulunan}, beklenen ≤ {guncel}) — {ONERI_SURUM}")
 
 
 def _adim_uygula(g: Goc, belge: dict, dosya: str) -> dict:
@@ -190,7 +196,7 @@ def _belge_goc(belge: dict, bolum: str, gocler: GocKaydi, dosya: str) -> dict:
     k, hedef = belge["sema"], gocler.guncel(bolum)
     yer = bolum or "dosya"
     if k > hedef:
-        raise _surum_hatasi(dosya, yer, "daha yeni bir sürümle yazılmış; programı güncelleyin", k, hedef)
+        raise _surum_hatasi(dosya, yer, "daha yeni bir sürümle yazılmış", k, hedef)
     try:
         zincir = gocler.zincir(bolum, k)
     except ProjeError as e:
@@ -235,7 +241,7 @@ def _kanonik_coz(veri: bytes, ad: str):
     try:
         belge = json.loads(veri.decode("utf-8"), parse_constant=_nan_reddet)
     except (UnicodeDecodeError, ValueError) as e:
-        raise ProjeError(f"{ad}: geçerli JSON değil ({e})") from None
+        raise ProjeError(f"{ad}: geçerli JSON değil ({e})") from e
     if kanonik(belge) != veri:
         raise ProjeError(f"{ad}: kanonik JSON değil")
     return belge
@@ -499,14 +505,14 @@ def _bildirim_oku(z: zipfile.ZipFile, adlar: list[str], dosya: str = "") -> dict
     try:
         b = json.loads(z.read(BILDIRIM).decode("utf-8"), parse_constant=_nan_reddet)
     except (UnicodeDecodeError, ValueError) as e:
-        raise ProjeError(f"{BILDIRIM}: geçerli JSON değil ({e})") from None
+        raise ProjeError(f"{BILDIRIM}: geçerli JSON değil ({e})") from e
     if not isinstance(b, dict):
         raise ProjeError(f"{BILDIRIM}: JSON nesnesi değil")
     sema = b.get("sema")
     if type(sema) is not int or sema < 1:
         raise ProjeError(f"{BILDIRIM}: geçersiz sema {sema!r}")
     if sema > SEMA:
-        ne = f"bu 3D-CORE en çok {SEMA} okuyabilir; programı güncelleyin"
+        ne = f"bu 3D-CORE en çok {SEMA} okuyabilir"
         raise _surum_hatasi(dosya, f"dosya ({BILDIRIM})", ne, sema, SEMA)
     for alan, tur in (("ad", str), ("bolumler", dict), ("onbellek", dict), ("gecmis", dict)):
         if not isinstance(b.get(alan), tur):
@@ -581,16 +587,37 @@ def _onbellegi_oku(z, adlar, b, uyarilar: list[dict]) -> dict[str, Onbellek]:
     return onbellek
 
 
+ONERI_BOZUK = "dosya bozuk; yedekten ya da kurtarma dosyasından açmayı deneyin"
+
+
 def ac(yol: str | Path, gocler: GocKaydi = GOCLER) -> Proje:
     """Dosyayı okur ve denetler; bozuk girdi → ProjeError (mesajda girdi adı).
 
+    SPEC 54 §1: mesaj `<dosya> / <girdi>: <ne oldu> — <ne yapılabilir>` biçimindedir.
     B1: denetimlerden sonra eski sürümlü dosya / bölüm / geçmiş `gocler` zinciriyle güncele getirilir.
     """
     yol = Path(yol)
     try:
+        return _ac(yol, gocler)
+    except ProjeError as e:
+        metin = str(e)
+        if metin.startswith(f"{yol.name}:") and " — " in metin:
+            raise
+        if not metin.startswith(f"{yol.name}:"):
+            metin = f"{yol.name} / {metin}"
+        if " — " not in metin:
+            metin = f"{metin} — {ONERI_BOZUK}"
+        raise ProjeError(metin) from e
+
+
+def _ac(yol: Path, gocler: GocKaydi) -> Proje:
+    try:
         z = zipfile.ZipFile(yol)
-    except zipfile.BadZipFile:
-        raise ProjeError(f"{yol.name}: zip değil, proje dosyası olamaz") from None
+    except zipfile.BadZipFile as e:
+        raise ProjeError(
+            f"{yol.name}: zip değil, proje dosyası olamaz — dosya yarıda kesilmiş ya da başka türde; "
+            "yedekten ya da kurtarma dosyasından açmayı deneyin"
+        ) from e
     with z:
         try:
             adlar = _adlari_denetle(z)
@@ -601,7 +628,7 @@ def ac(yol: str | Path, gocler: GocKaydi = GOCLER) -> Proje:
             uyarilar: list[dict] = []
             onbellek = _onbellegi_oku(z, adlar, b, uyarilar)
         except (zipfile.BadZipFile, zipfile.LargeZipFile, EOFError, OSError) as e:
-            raise ProjeError(f"{yol.name}: zip okunamadı ({e})") from None
+            raise ProjeError(f"{yol.name}: zip okunamadı ({e})") from e
         bilinen = {BILDIRIM, GECMIS} | {f"bolumler/{a}.json" for a in bolumler}
         bilinen |= {f"onbellek/{a}.bin" for a in b["onbellek"]}
         for ad in adlar:
@@ -610,7 +637,12 @@ def ac(yol: str | Path, gocler: GocKaydi = GOCLER) -> Proje:
     if not b["ad"].strip():
         raise ProjeError(f"{BILDIRIM}: proje adı boş")
     p = Proje(b["ad"], bolumler, onbellek, gecmis, tuple(uyarilar), kaynak_yol=str(yol.resolve()))
-    return _goc_uygula(p, b["sema"], gocler, yol.name)
+    try:
+        return _goc_uygula(p, b["sema"], gocler, yol.name)
+    except ProjeError as e:  # dosya sağlam, sürümü getirilemiyor: "bozuk" önerisi yanlış olur
+        if " — " in str(e):
+            raise
+        raise ProjeError(f"{e} — {ONERI_SURUM}") from e
 
 
 def _goc_uygula(p: Proje, d: int, gocler: GocKaydi, dosya: str) -> Proje:

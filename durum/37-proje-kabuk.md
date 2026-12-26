@@ -45,3 +45,6 @@ _(yok)_
 - Açık iş (B1 kapsamı dışında, tezgah/ dokunulmadı): kabuk `_yukle` yeni `Proje` kurarken `goc` ve `kaynak_yol`'u
   düşürüyor; Tezgah'tan kaydetmede yedek için bu iki alanın taşınması gerekir (SPEC 54 ya da küçük bir SPEC 37 düzeltmesi).
 - Sıradaki: #70 birleşince main'den ayrı PR.
+- **2026-12-26 — main birleştirildi:** `fileio/proje.py` SPEC 54 (mesaj biçimi `<ne oldu> — <ne yapılabilir>`) ile
+  çakışıyordu; iki kural birlikte tutuldu. Sürüm ve göç hataları B1 biçimini korur, sonuna "Tezgah'ı güncelleyin ya da
+  dosyayı yazan sürümle açın" önerisi gelir ("dosya bozuk" önerisi yalnız gerçekten bozuk dosyada).

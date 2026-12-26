@@ -253,8 +253,10 @@ def _tahmin(ag: Ag, secim: Secim):
         raise ModelError(f"Bilinmeyen seçim türü {secim.tur!r}")
     if "duzlemler" not in t:
         return on_plane(t["nokta"], t["normal"], t["tol"])
+    # Kenarda düğüm aralığı tam h ise orta nokta en yakın düğüme tam h/2 uzaktır; 0,5·h bandı bu eşitlikte
+    # yuvarlama yüzünden boş kalmasın diye bant 1e-6 oranında geniş tutulur.
     tahminler = [
-        on_plane(d["nokta"], d["normal"], d["tol"] if "tol" in d else d["tol_h"] * ag.h)
+        on_plane(d["nokta"], d["normal"], d["tol"] if "tol" in d else d["tol_h"] * ag.h * (1 + 1e-6))
         for d in t["duzlemler"]
     ]
 

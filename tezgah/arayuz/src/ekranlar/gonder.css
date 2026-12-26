@@ -3,6 +3,7 @@
 .gn-kutu h2 { font: 700 20px/1.2 var(--baslik); margin: 0 0 4px; }
 .gn-kutu h3 { font: 600 13px var(--govde); margin: 16px 0 6px; }
 .gn-kutu p.gn-alt { color: var(--soluk); font-size: 13px; margin: 0 0 14px; }
+.gn-kutu h3 + p.gn-alt { margin-bottom: 8px; }
 .gn-form { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; }
 .gn-form .genis { grid-column: 1 / -1; }
 .gn-form label, .gn-gerekce { display: grid; align-content: start; gap: 4px; font-size: 12.5px; color: var(--soluk); }
@@ -22,5 +23,6 @@
 .gn-kutu .kb-eylem { margin-top: 16px; }
 .gn-kutu .kb-eylem button:disabled { opacity: .45; cursor: default; }
 .gn-kutu button.birincil { background: var(--pirinc); border-color: var(--pirinc); color: #1b1407; }
+.gn-form.uc { grid-template-columns: repeat(3, 1fr); }
 @media (max-width: 560px) { .gn-form { grid-template-columns: 1fr; } }
 .gn-gerekce { margin: 8px 0 0 24px; }

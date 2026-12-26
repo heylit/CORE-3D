@@ -6,7 +6,8 @@ Uçlar (/api/ekran/freze altında):
     POST /gonder/hedef            gövde YeniHedef → Hedef; profil dosyasını da yazar (hep doğrulanmamış)
     POST /gonder/hedef/sil        gövde {"ad"} → {"sema"}; yalnız tanımı siler, klasöre dokunmaz
     GET  /gonder/kayitlar         → {"sema", "kayitlar": [son 10 gönderim, yeniden eskiye]}
-    GET  /{ad}/gonder/onizle      ?tezgah=&program_no=&dosya_adi= → Onizleme; hiçbir şey yazmaz
+    GET  /{ad}/gonder/olcu        ?tezgah= → işin takımları ve bu tezgâhta girilmesi gereken ölçüler
+    GET  /{ad}/gonder/onizle      ?tezgah=&program_no=&dosya_adi=&olcu=<Olcu JSON> → Onizleme; yazmaz
     POST /{ad}/gonder             gövde Gonder → {"yol", "sonuc", "kayit"}
 Bilinmeyen iş → 404. Ön koşul, ezme koruması ve tanımsız tezgâh → 422, metin aynen.
 
@@ -29,10 +30,10 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 
 from atolye import dnc
-from cam.model import CamError, MachineProfile, Toolpath
+from cam.model import AxisLimits, CamError, MachineProfile, Tool, ToolHolder, Toolpath
 from cam.post import builtin_machines, dialect_for, load_machine, post, save_machine
 from tezgah import SEMA, depo, kopru
 
@@ -45,6 +46,26 @@ AD_DESENI = r"[A-Z0-9][A-Z0-9_-]{0,31}"  # profil adı kuralı (cam.model); prog
 _kilit = threading.Lock()
 
 
+class Olcu(BaseModel):
+    """Tezgâhta ölçülen değerler [mm]; yalnız o gönderimin programında kullanılır, işi değiştirmez.
+
+    boylar: takım no → ölçü boyu (iş mili ölçü hattı → takım ucu; Fanuc'ta H tablosundaki boy)
+    sifir : iş sıfırının makine koordinatı (tezgâhın G54 satırı); kursu tanımlı tezgâhta gerekir.
+            GRBL'de Z, ilk takım takılıyken ölçülen değerdir: boy tablosu yoktur, ilk takım referanstır.
+    """
+
+    boylar: dict[int, float]
+    sifir: tuple[float, float, float] | None = None
+
+
+class Kurs(BaseModel):
+    """Makine koordinatında eksen kursu [en az, en çok] mm; Z iş mili ölçü hattı için."""
+
+    x: tuple[float, float]
+    y: tuple[float, float]
+    z: tuple[float, float]
+
+
 class Gonder(BaseModel):
     tezgah: str
     operator: str
@@ -53,6 +74,7 @@ class Gonder(BaseModel):
     ad: str | None = None  # uzantısız dosya adı; None → kontrolörün varsayılanı
     ezme: bool = False
     gerekce: str = ""
+    olcu: Olcu | None = None
     ozet: str | None = None  # önizlenen dosyanın sha256'sı; verilirse yazılacak dosya aynı olmalı
 
 
@@ -63,6 +85,8 @@ class YeniHedef(BaseModel):
     rpm_max: float
     feed_max: float
     tool_slots: int | None = None
+    kurs: Kurs | None = None  # None → kurs denetlenmez
+    tool_change_z: float | None = None  # takım değişiminden önce çekilinen makine Z'si (G53); kurs ister
 
 
 class HedefAdi(BaseModel):
@@ -111,7 +135,7 @@ def _eksikler(m: MachineProfile) -> list[str]:
     e = []
     if any(lim is None for lim in (m.x, m.y, m.z)):
         e.append(
-            "Eksen kursları denetlenmedi: takım boyları ve iş sıfırı tanımlı değil. "
+            "Eksen kursları denetlenmedi: bu tezgâhın kursu tanımlı değil. "
             "Hareketlerin tezgâhın kursuna sığdığını siz doğrulayın."
         )
     if m.tool_change_z is None:
@@ -139,10 +163,21 @@ def _hedef_json(ad: str) -> dict:
     }
 
 
+def _cekilebilir(m: MachineProfile) -> bool:
+    """Dilin takım değişiminden önce makine Z'sine çekilme satırı var mı (hazır profilinde tanımlı mı)?"""
+    return m.tool_change_z is not None
+
+
 @router.get("/gonder/hedefler")
 def hedefler() -> dict:
     sablon = [
-        {"kontrolor": k, "rpm_max": m.rpm_max, "feed_max": m.feed_max, "tool_slots": m.tool_slots}
+        {
+            "kontrolor": k,
+            "rpm_max": m.rpm_max,
+            "feed_max": m.feed_max,
+            "tool_slots": m.tool_slots,
+            "cekilme": _cekilebilir(m),
+        }
         for k, m in sorted(_sablonlar().items())
     ]
     return {"sema": SEMA, "tezgahlar": [_hedef_json(ad) for ad in _hedefleri_oku()], "kontrolorler": sablon}
@@ -152,9 +187,8 @@ def hedefler() -> dict:
 def hedef_ekle(h: YeniHedef) -> dict:
     """Yeni tezgâh: hazır profilden girilen sınırlarla profil yazar ve hedefi ekler.
 
-    Eksen kursu bilerek boştur: denetimi, işin takımlarında ölçü boyu ve makinede iş sıfırı ister; Tezgah
-    işlerinde bunlar yok. Ekran denetlenmeyenleri `_eksikler` ile söyler.
-    Profil her zaman verified=False'tur."""
+    Kurs verilirse her gönderimde takım boyu ve iş sıfırı istenir ve hareketler kursa göre denetlenir.
+    Verilmezse ekran, yapılamayan denetimleri `_eksikler` ile söyler. Profil her zaman verified=False'tur."""
     ad = h.ad.strip().upper()
     if not re.fullmatch(AD_DESENI, ad, flags=re.ASCII):
         raise CamError(f"Tezgâh adı {h.ad!r}: yalnız İngilizce harf, rakam, - ve _ (en çok 32 karakter)")
@@ -166,13 +200,16 @@ def hedef_ekle(h: YeniHedef) -> dict:
     sablon = _sablonlar().get(h.kontrolor)
     if sablon is None:
         raise CamError(f"Bilinmeyen kontrol ünitesi {h.kontrolor!r} ({sorted(_sablonlar())})")
+    if h.tool_change_z is not None and not _cekilebilir(sablon):
+        raise CamError(f"{h.kontrolor}: takım değişiminden önce makine Z'sine çekilme bu dilde yazılmıyor")
+    kurs = {} if h.kurs is None else {e: AxisLimits(*getattr(h.kurs, e)) for e in "xyz"}
     m = replace(
         sablon,
         name=ad,
-        x=None,
-        y=None,
-        z=None,
-        tool_change_z=None,  # makine Z'si, Z kursu olmadan denetlenemez (cam.model)
+        x=kurs.get("x"),
+        y=kurs.get("y"),
+        z=kurs.get("z"),
+        tool_change_z=h.tool_change_z,
         rpm_max=h.rpm_max,
         feed_max=h.feed_max,
         tool_slots=h.tool_slots,
@@ -208,25 +245,69 @@ def kayitlar() -> dict:
 # ---------------------------------------------------------------- önizleme ve gönderim
 
 
-def _grbl_boylari(m: MachineProfile, ops: list) -> None:
-    """GRBL'de takım boyu tablosu yoktur. Boyu bilinmeyen birden çok takımla program, ilk takımdan sonra
-    boy farkı kadar yanlış Z'de keser; `post` bilinmeyen boyları birbirine eşit saydığı için burada durur."""
-    boy = {op.tool.id: op.tool.gauge_length for op in ops}
-    if m.controller == "grbl" and len(boy) > 1 and None in boy.values():
-        raise CamError(
-            f"GRBL: işte {len(boy)} takım var ama boyları tanımlı değil. Boy telafisi yazılamadığı için "
-            "ikinci takımdan sonra Z yanlış olurdu; program gönderilmez."
-        )
-
-
-def _hazirla(ad: str, m: MachineProfile, program_no: int) -> Callable[..., dnc.Gonderim]:
-    """`ad` işinin programını `m` diliyle üretir; dönen fonksiyon onu `dnc.gonder` ile bir klasöre yazar."""
+def _is(ad: str) -> kopru.IsTanimi:
     if not depo.var_mi(ad):
         raise HTTPException(404, f"Bilinmeyen iş: {ad!r}")
-    tanim = depo.al(ad)
-    ops = [i.op for i in tanim.islemler]
-    _grbl_boylari(m, ops)
-    metin = post(ops, m, setup=tanim.kurulum, program_no=program_no, safe_z=tanim.safe_z)
+    return depo.al(ad)
+
+
+def _takimlar(tanim: kopru.IsTanimi) -> dict[int, Tool]:
+    """Takım no → takım, programdaki sırayla."""
+    return {op.tool.id: op.tool for op in (i.op for i in tanim.islemler)}
+
+
+def _gerekenler(m: MachineProfile, takimlar: dict[int, Tool]) -> tuple[bool, bool]:
+    """(takım boyları, iş sıfırı) girilmeli mi? Kurs denetimi ikisini, çok takımlı GRBL boyları ister.
+
+    GRBL'de takım boyu tablosu yoktur: boyu bilinmeyen birden çok takımla program, ilk takımdan sonra
+    boy farkı kadar yanlış Z'de keser; `post` bilinmeyen boyları birbirine eşit sayar."""
+    kurs = any(lim is not None for lim in (m.x, m.y, m.z))
+    return kurs or (m.controller == "grbl" and len(takimlar) > 1), kurs
+
+
+def _olculu_takim(t: Tool, L: float) -> Tool:
+    """Ölçü boyu `L` olan takım. Tutucu yalnız boyu taşır; çarpışma işin kendi takımlarıyla denetlenir."""
+    if not L > t.flute_length:
+        raise CamError(f"T{t.id}: takım boyu {L:g} mm, kesici boydan ({t.flute_length:g} mm) uzun olmalı")
+    g = L - t.flute_length
+    return replace(
+        t, holder=ToolHolder("OLCU", g, ((0.0, t.D / 2), (g, t.D / 2))), stickout=float(t.flute_length)
+    )
+
+
+def _olc(tanim: kopru.IsTanimi, m: MachineProfile, olcu: Olcu | None) -> tuple[list, object, dict | None]:
+    """(op'lar, kurulum, GRBL boy farkları): girilen ölçüler kopyalara işlenir, iş değişmez."""
+    ops, kurulum = [i.op for i in tanim.islemler], tanim.kurulum
+    takimlar = _takimlar(tanim)
+    boy_gerekli, sifir_gerekli = _gerekenler(m, takimlar)
+    if olcu is None:
+        if boy_gerekli:
+            raise CamError(
+                f"{m.name}: bu iş için her takımın boyunu"
+                + (" ve iş sıfırının makine koordinatını girin" if sifir_gerekli else " girin (GRBL)")
+            )
+        return ops, kurulum, None
+    if olcu.boylar.keys() != takimlar.keys():
+        raise CamError(f"Takım boyları {sorted(takimlar)} için girilmeli, {sorted(olcu.boylar)} verildi")
+    if sifir_gerekli and olcu.sifir is None:
+        raise CamError(f"{m.name}: iş sıfırının makine koordinatını girin")
+    yeni = {n: _olculu_takim(t, olcu.boylar[n]) for n, t in takimlar.items()}
+    ops = [replace(op, tool=yeni[op.tool.id]) for op in ops]
+    L_ref = olcu.boylar[next(iter(takimlar))]
+    if olcu.sifir is not None:
+        x, y, z = olcu.sifir
+        # Wcs.origin boysuzdur (makine Z'si = z + origin + L); GRBL'deki G54 Z ilk takımın boyunu içerir.
+        origin = (x, y, z - L_ref if m.controller == "grbl" else z)
+        kurulum = replace(kurulum, wcs=replace(kurulum.wcs, origin=origin))
+    fark = {n: L - L_ref for n, L in olcu.boylar.items()} if m.controller == "grbl" else None
+    return ops, kurulum, fark
+
+
+def _hazirla(ad: str, m: MachineProfile, program_no: int, olcu: Olcu | None) -> Callable[..., dnc.Gonderim]:
+    """`ad` işinin programını `m` diliyle üretir; dönen fonksiyon onu `dnc.gonder` ile bir klasöre yazar."""
+    tanim = _is(ad)
+    ops, kurulum, fark = _olc(tanim, m, olcu)
+    metin = post(ops, m, setup=kurulum, program_no=program_no, safe_z=tanim.safe_z, length_offsets=fark)
     # Ö2 programın her hareketini arar: delik işlemi, programı yazan lehçenin açılımıyla verilir.
     d = dialect_for(m)
     yollar = [op if isinstance(op, Toolpath) else op.to_toolpath(d) for op in ops]
@@ -249,11 +330,40 @@ def _prova(yaz: Callable[..., dnc.Gonderim], dosya_adi: str | None) -> tuple[str
         return s.yol.name, s.yol.read_bytes(), s.kayit["denetim"]["uyarilar"]
 
 
+@router.get("/{ad}/gonder/olcu")
+def olcu_iste(ad: str, tezgah: str) -> dict:
+    """İşin takımları (program sırasıyla) ve bu tezgâha gönderirken hangi ölçülerin girileceği."""
+    _, m = _hedef(tezgah)
+    takimlar = _takimlar(_is(ad))
+    boy, sifir = _gerekenler(m, takimlar)
+    return {
+        "sema": SEMA,
+        "takimlar": [
+            {"T": t.id, "ad": t.name, "kesici_boy": t.flute_length, "boy": t.gauge_length}
+            for t in takimlar.values()
+        ],
+        "boy_gerekli": boy,
+        "sifir_gerekli": sifir,
+        "wcs": _is(ad).kurulum.wcs.code,
+    }
+
+
+def _olcu_coz(metin: str | None) -> Olcu | None:
+    if metin is None:
+        return None
+    try:
+        return Olcu.model_validate_json(metin)
+    except ValidationError as e:
+        raise CamError(f"Takım boyu / iş sıfırı okunamadı: {e.errors()[0]['msg']}") from None
+
+
 @router.get("/{ad}/gonder/onizle")
-def onizle(ad: str, tezgah: str, program_no: int, dosya_adi: str | None = None) -> dict:
+def onizle(
+    ad: str, tezgah: str, program_no: int, dosya_adi: str | None = None, olcu: str | None = None
+) -> dict:
     """Bütün ön koşulları denetler ve yazılacak dosyayı gösterir; hedef klasöre ve kayda dokunmaz."""
     klasor, m = _hedef(tezgah)
-    dosya, b, uyarilar = _prova(_hazirla(ad, m, program_no), dosya_adi)
+    dosya, b, uyarilar = _prova(_hazirla(ad, m, program_no, _olcu_coz(olcu)), dosya_adi)
     if not klasor.is_dir():
         raise CamError(f"Hedef klasör yok ya da bağlı değil: {klasor}")
     yol = klasor / dosya
@@ -272,7 +382,7 @@ def onizle(ad: str, tezgah: str, program_no: int, dosya_adi: str | None = None) 
 @router.post("/{ad}/gonder")
 def gonder(ad: str, g: Gonder) -> dict:
     klasor, m = _hedef(g.tezgah)
-    yaz = _hazirla(ad, m, g.program_no)
+    yaz = _hazirla(ad, m, g.program_no, g.olcu)
     if g.ozet is not None and hashlib.sha256(_prova(yaz, g.ad)[1]).hexdigest() != g.ozet:
         raise CamError("Program önizlemeden sonra değişti; dosya yazılmadı. Yeniden önizleyip onaylayın.")
     zaman = g.zaman if g.zaman is not None else datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")

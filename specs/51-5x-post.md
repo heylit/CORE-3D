@@ -62,8 +62,9 @@ Gidiş-dönüş toleransı yazılan ondalık sayısından türetilir (SPEC 04 ku
 
 ### Dış yorumlayıcı (LinuxCNC)
 CI'daki LinuxCNC `rs274` (PR #47) **TCP kapalı** çıkışı (ISO alt kümesi: `G93`, `A/B/C` sözcükleri, makine koordinatı)
-yorumlar; kanonik `STRAIGHT_FEED` / `STRAIGHT_TRAVERSE` değerleri bizim eklem değerlerimizle karşılaştırılır, `G93`
-F değerleri aynen. LinuxCNC `G43.4`, `TRAORI`, `M128` yorumlamaz; onlar yalnız kendi okuyucumuzla doğrulanır.
+yorumlar; kanonik `STRAIGHT_FEED` / `STRAIGHT_TRAVERSE` değerleri bizim eklem değerlerimizle karşılaştırılır. `G93`'te
+kanonik `SET_FEED_RATE`, yazılan F × blok boyudur (XYZ hareket ediyorsa XYZ boyu, etmiyorsa döner eksen boyu, derece); yazılan
+F'ye bu bağıntıyla denetlenir. LinuxCNC `G43.4`, `TRAORI`, `M128` yorumlamaz; onlar yalnız kendi okuyucumuzla doğrulanır.
 
 ### Denetimler (yazmadan önce)
 - 44 eksen sınırı denetimi (yoksa yalnız 41 `RotaryAxis.min/max`); sınır dışı → `CamError` (hareket indeksi, eksen).

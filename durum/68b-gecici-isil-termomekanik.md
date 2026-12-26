@@ -3,14 +3,18 @@
 Dal: `claude/project-thread-dt61rn` (SPEC 56 dalı `claude/project-thread-67phxl` üstünde) · Oturum: bulut thread "Test altyapısı"
 
 ## Sıradaki adım
-67a (tet10) ve 67b (`core.yukler`) main'e girince main'i al; K7/K8'in 7 testi o zaman koşar.
+Dal #141 (68a) üstünde; #147 ve #141'den sonra birleşir (GitHub'da pytest + kapı yeşilse).
 
 ## Test durumu
 | Tarih | Geçen | Kalan | Not |
 |---|---|---|---|
+| 2026-12-26 | 73 | 0 | 67a + 67b birleşti; K7/K8 kod değişmeden geçti. |
 | 2026-10-18 | 66 | 7 uygulanmamış | K1–K6, K9, K10 yeşil; K7/K8 67a + 67b'yi bekliyor |
 
 ## Son oturum
+**2026-12-26 — 67b ve 68a üstüne alındı**
+- #141 dalı (67a, 67b, 56, 68a ve `main`) birleştirildi; yalnız `analiz/__init__.py` çakıştı, iki taraf da korundu.
+
 **2026-10-18 — iskelet**
 - SPEC onaylı (2026-10-18 16:19 UTC, Dalga 7 toplu onayı). `specs/68b-gecici-isil-termomekanik.md` eklendi.
 - `NotImplementedError` iskeletleri: `core/isil_gecici.py` (`TransientResult`, `capacity_matrix`, `solve_transient`),

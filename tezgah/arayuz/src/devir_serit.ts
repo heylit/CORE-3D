@@ -106,7 +106,7 @@ export class DevirSeridi {
       if (onceki !== null && g96 !== onceki) {
         const x = X(isl.t0);
         c.fillRect(Math.round(x), y0, 1, h);
-        c.fillText(g96 ? "G96" : "G97", x + 3, y0);
+        c.fillText(g96 ? "G96" : "G97", x + 3, y0 + 11); // sağ üstteki sınır yazısının altında
       }
       onceki = g96;
     }

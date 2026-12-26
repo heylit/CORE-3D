@@ -11,9 +11,9 @@ import pytest
 
 from cam.gcode import FANUC, GRBL, read, write
 from cam.sim import simulate
-from tests.reference.gcode_check import compare, expected, safety
+from tests.reference.gcode_check import compare, safety, yarim_yaylar
 from tests.reference.gcode_ref import RefMachine
-from tests.reference.test_gcode_crosscheck import RS274, rs274_moves
+from tests.reference.test_gcode_crosscheck import RS274, beklenen, rs274_moves
 from tests.uctan_uca.conftest import STOK_UST
 
 DIALECTS = [pytest.param(GRBL, id="GRBL"), pytest.param(FANUC, id="Fanuc")]
@@ -29,7 +29,7 @@ def test_k5_bagimsiz_yorumlayici_modelle_ayni(d, freze_ops, flans_setup):
     tr = RefMachine(tool_change=d.tool_change, peck_clearance=d.peck_clearance).run(
         program(freze_ops, d, flans_setup)
     )
-    errs = compare(expected(freze_ops, d.peck_clearance), tr.moves)
+    errs = compare(beklenen(freze_ops, d), tr.moves)
     assert not errs, "\n".join(errs[:20])
     ihlal = safety(tr, STOK_UST, require_tlo=d is FANUC, require_wcs=d is FANUC)
     assert not ihlal, "\n".join(m for _, m in ihlal[:20])
@@ -42,7 +42,7 @@ def test_k5_lehceler_ayni_yolu_keser(freze_ops, flans_setup):
     f = RefMachine(tool_change=FANUC.tool_change, peck_clearance=FANUC.peck_clearance).run(
         program(freze_ops, FANUC, flans_setup)
     )
-    errs = compare(g.moves, f.moves)
+    errs = compare(g.moves, yarim_yaylar(f.moves))
     assert not errs, "\n".join(errs[:20])
 
 
@@ -61,6 +61,6 @@ def test_k5_okunan_program_ayni_talasi_kaldirir(d, freze_ops, flans_setup, flans
 @pytest.mark.parametrize("d", DIALECTS)
 def test_k5_linuxcnc_rs274_modelle_ayni(d, freze_ops, flans_setup, tmp_path):
     moves = rs274_moves(program(freze_ops, d, flans_setup), tmp_path)
-    errs = compare(expected(freze_ops, d.peck_clearance), moves)
+    errs = compare(beklenen(freze_ops, d), moves)
     errs = [e for e in errs if "takım" not in e and "devir" not in e]  # bağdaştırıcı takım/devir izlemiyor
     assert not errs, "\n".join(errs[:20])

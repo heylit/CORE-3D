@@ -9,35 +9,54 @@ from __future__ import annotations
 import numpy as np
 import scipy.sparse as sp
 import scipy.sparse.linalg as spla
-from scipy.sparse.csgraph import reverse_cuthill_mckee
 
 from core import post
 from core.assembly import assemble_F, assemble_K
 from core.model import Model, ModelError, Result
 
-# Simetrik eliminasyonda pivot / köşegen oranı bunun altındaysa K_ff tekildir.
-# Mekanizmada bu oran yuvarlama düzeyindedir (~1e-16); geçerli modelde rijitlik
-# oranları kadar küçülebilir (ör. 1e-6 MPa'lık eleman çelik içinde: ~5e-12).
-PIVOT_SINIRI = 1e-13
+EPS = np.finfo(float).eps
+
+
+def _enerjisiz_hareket_var(lu, K_ff, K_ii: np.ndarray) -> bool:
+    """
+    En yumuşak yer değiştirme şekli x'in enerjisi yuvarlama gürültüsünden ayırt edilemiyor mu?
+
+    x, K x = λ diag(K) x probleminde iki ters iterasyonla bulunur (rastgele başlangıç, sabit tohum).
+    Enerji q = Σ x_i (K x)_i; her terimin yuvarlama ölçeği eps · e_i, e_i = |x_i| (|K||x|)_i olduğundan
+    q'nun gürültüsü ~ eps · ‖e‖. Rijit cisim modu veya mafsal bu düzeyde kalır, yumuşak ama geçerli
+    model kalmaz. Toplama hataları DOF sayısıyla ~√n büyür: 100 .. 100 000 DOF'lu mekanizmalarda
+    ölçülen en büyük |q| / (eps ‖e‖) 18,5'tir (27 783 DOF; sınır orada 41).
+    """
+    b = np.random.default_rng(0).standard_normal(len(K_ii)) * np.sqrt(K_ii)
+    for _ in range(2):
+        x = lu.solve(b)
+        en_buyuk = np.abs(x).max()
+        if not (np.isfinite(en_buyuk) and en_buyuk > 0.0):
+            return True
+        x = x / en_buyuk
+        b = K_ii * x
+    q = float(x @ (K_ff @ x))
+    e = np.abs(x) * (abs(K_ff) @ np.abs(x))
+    return q <= (8.0 + 0.2 * np.sqrt(len(x))) * EPS * float(np.linalg.norm(e))
 
 
 def _cozumle(K_ff, b: np.ndarray) -> np.ndarray:
     """
     K_ff u_f = b, simetrik pozitif tanımlı K_ff için.
 
-    Tekillik testi (model boyundan bağımsız): K_ff = L D Lᵀ ayrışımında her pivot
-    d_i kendi köşegeni K_ii ile karşılaştırılır. Rijit cisim modu (mekanizma)
-    varsa bir pivot sıfıra düşer: d_i <= PIVOT_SINIRI · K_ii -> ModelError.
+    K_ff = L D Lᵀ ayrışımı hem çözümü hem tekillik testini yapar. Mekanizma varsa ya bir pivot
+    d_i <= 0 olur ya da en yumuşak şeklin enerjisi yuvarlama düzeyinde kalır
+    (`_enerjisiz_hareket_var`) -> ModelError. Pivotun küçüklüğüne bakılmaz: yuvarlama birikince
+    mekanizmada da sıfırdan uzak, uzun geçerli zincirde ise sıfıra yakın olabilir.
     Satır değişimi yapılmaz (diag_pivot_thresh=0), böylece U'nun köşegeni D olur;
-    dolgu az olsun diye önce ters Cuthill-McKee ile yeniden numaralanır.
+    dolgu az olsun diye en küçük derece sırası (MMD) kullanılır. 3B ağda bant sırasından (ters
+    Cuthill-McKee) çok daha az dolgu verir.
     """
     n = K_ff.shape[0]
     if n == 0:
         return np.zeros(0)
-    K_ff = sp.csr_matrix(K_ff)
-    p = reverse_cuthill_mckee(K_ff, symmetric_mode=True)
-    B = K_ff[p][:, p].tocsc()
-    K_ii = B.diagonal()
+    K_ff = sp.csc_matrix(K_ff)
+    K_ii = K_ff.diagonal()
     if np.any(K_ii <= 0.0):
         raise ModelError(
             "FEM modeli: K_ff tekil, rijitliği olmayan serbest DOF var (mekanizma) — "
@@ -45,8 +64,8 @@ def _cozumle(K_ff, b: np.ndarray) -> np.ndarray:
         )
     try:
         lu = spla.splu(
-            B,
-            permc_spec="NATURAL",
+            K_ff,
+            permc_spec="MMD_AT_PLUS_A",
             diag_pivot_thresh=0.0,
             options={"SymmetricMode": True},
         )
@@ -55,14 +74,16 @@ def _cozumle(K_ff, b: np.ndarray) -> np.ndarray:
             "FEM modeli: K_ff tekil, mesnet eksik olabilir (mekanizma) — "
             "her yönde rijit cisim hareketini engelleyecek mesnet ekleyin"
         ) from hata
-    d = lu.U.diagonal()
-    if not np.array_equal(lu.perm_r, np.arange(n)) or np.any(d <= PIVOT_SINIRI * K_ii):
+    if (
+        not np.array_equal(lu.perm_r, lu.perm_c)
+        or np.any(lu.U.diagonal() <= 0.0)
+        or _enerjisiz_hareket_var(lu, K_ff, K_ii)
+    ):
         raise ModelError(
             "FEM modeli: K_ff tekil, mesnet eksik olabilir (mekanizma) — "
             "her yönde rijit cisim hareketini engelleyecek mesnet ekleyin"
         )
-    u_f = np.empty(n)
-    u_f[p] = lu.solve(np.asarray(b, dtype=float)[p])
+    u_f = lu.solve(np.asarray(b, dtype=float))
     if not np.all(np.isfinite(u_f)):
         raise ModelError(
             "FEM modeli: çözüm sonlu değil, K_ff tekil (mekanizma) — "

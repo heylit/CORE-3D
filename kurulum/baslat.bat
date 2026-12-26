@@ -3,6 +3,8 @@ rem SPEC 55 — Tezgah başlatıcısı. Masaüstündeki Tezgah.bat bunu çağır
 rem Pencere açık kaldıkça sunucu çalışır; kapatmak sunucuyu durdurur.
 setlocal EnableExtensions
 chcp 65001 >nul
+rem Python çıktısı UTF-8: yoksa Türkçe olmayan Windows'ta (cp1252) dosyaya / nul'a yönlenen "ş, ı, İ" hata verir.
+set "PYTHONUTF8=1"
 title Tezgah
 cd /d "%~dp0.."
 set "PY=%CD%\.venv\Scripts\python.exe"

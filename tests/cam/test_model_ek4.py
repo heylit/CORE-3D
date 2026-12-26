@@ -45,6 +45,9 @@ NAN, INF = float("nan"), float("inf")
 I3 = ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))
 EGIK = (0.6, 0.0, 0.8)  # birim, +z dışı takım ekseni
 PROFIL_KLASORU = Path(__file__).resolve().parents[2] / "cam" / "post" / "profiles"
+# SPEC 51 örnek profilleri `multiaxis` taşır; K1 geriye uyum yalnız Ek 4'ten önceki profilleri denetler
+SPEC51_PROFILLERI = {"ornek-sinumerik-5x", "ornek-heidenhain-5x", "ornek-fanuc-5x"}
+ESKI_PROFILLER = [p for p in sorted(PROFIL_KLASORU.glob("*.json")) if p.stem not in SPEC51_PROFILLERI]
 
 STRATEGIES = ["kaba", "yari_ince", "ince", "yanak", "delik", "dis", "kontur", "alin", "kanal"]
 AXIS_MODES = ["3", "3+2", "5", "torna", "c_indeks", "polar", "silindirik"]
@@ -235,7 +238,7 @@ def torna_profili(**kw) -> MachineProfile:
 # ================================================================ K1 geriye uyum
 
 
-@pytest.mark.parametrize("dosya", sorted(PROFIL_KLASORU.glob("*.json")), ids=lambda p: p.stem)
+@pytest.mark.parametrize("dosya", ESKI_PROFILLER, ids=lambda p: p.stem)
 def test_k1_existing_profiles_load(dosya):
     m = MachineProfile.from_dict(json.loads(dosya.read_text(encoding="utf-8")))
     m.validate()

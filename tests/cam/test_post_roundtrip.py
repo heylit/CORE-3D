@@ -15,6 +15,7 @@ import pytest
 from cam.post import builtin_machines, post, read_program
 from tests.cam.post_ortak import ortala, takim
 from tests.cam.test_gcode_roundtrip import SEED, as_written, assert_paths_close, random_path, safe_z_of
+from tests.cam.yarim_yay import yarim_yol
 
 ADLAR = ["ORNEK-GRBL-ROUTER", "ORNEK-FANUC-DIK", "ORNEK-HAAS-DIK"]
 L = 100.0  # mm, takım ölçü boyu
@@ -36,4 +37,5 @@ def test_K14_random_roundtrip(ad, seed):
     g.validate()
     assert g.tool == tp.tool
     assert g.rpm == RPM
-    assert_paths_close(g, as_written(tp, z_s))
+    exp = as_written(tp, z_s)
+    assert_paths_close(g, yarim_yol(exp) if m.controller == "grbl" else exp)

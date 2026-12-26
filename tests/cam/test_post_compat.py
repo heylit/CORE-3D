@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 from pathlib import Path
 
 import numpy as np
@@ -21,6 +22,7 @@ import pytest
 from cam.gcode import FANUC, GRBL, DrillOp, write
 from cam.model import Move, MoveType, Tool, ToolKind, Toolpath
 from cam.post import format, plan
+from tests.cam.yarim_yay import yarim_opler
 
 ALTIN = Path(__file__).parent / "data" / "post_compat_altin.json"
 DILLER = {"GRBL": GRBL, "Fanuc": FANUC}
@@ -177,6 +179,27 @@ def isler() -> list[dict]:
     return json.loads(ALTIN.read_text(encoding="utf-8"))
 
 
+_EKSENSIZ_YAY = re.compile(r"^(?:G[23] )?(?:Z\S+ )?I\S+ J\S+(?: F\S+)?$")
+
+
+def altin_ayni(out: str, altin: str, dil: str, yaz, ops) -> None:
+    """Bayt bayt eşitlik. GRBL istisnası (2026-12-26 onayı): altındaki her X/Y'siz yay satırının yerini iki
+    yarım yay alır; diğer bütün satırlar aynıdır ve metin, elle bölünmüş yolun metnine eşittir."""
+    if dil != "GRBL":
+        assert out == altin
+        return
+    yeni, i = out.split("\n"), 0
+    for ln in altin.split("\n"):
+        if _EKSENSIZ_YAY.match(ln):
+            assert all(re.search(r"[XY]\S+ (?:Z\S+ )?I", s) for s in yeni[i : i + 2]), yeni[i : i + 2]
+            i += 2
+        else:
+            assert yeni[i] == ln
+            i += 1
+    assert i == len(yeni)
+    assert out == yaz(yarim_opler(ops))
+
+
 def test_golden_file_is_complete():
     """50 op listesi; delik, yay, tam daire, çok takım, safe_z ve stock_top temsil ediliyor."""
     js = isler()
@@ -195,8 +218,8 @@ def test_K1_write_unchanged(dil):
     d = DILLER[dil]
     for j in isler():
         ops = [op_from_dict(o) for o in j["ops"]]
-        out = write(ops, d, program_no=j["program_no"], safe_z=j["safe_z"], stock_top=j["stock_top"])
-        assert out == j["metin"][dil], f"tohum {j['seed']}"
+        kw = {k: j[k] for k in ("program_no", "safe_z", "stock_top")}
+        altin_ayni(write(ops, d, **kw), j["metin"][dil], dil, lambda o, kw=kw: write(o, d, **kw), ops)
 
 
 @pytest.mark.parametrize("dil", list(DILLER))
@@ -205,8 +228,12 @@ def test_K1_format_of_plan_equals_old_writer(dil):
     d = DILLER[dil]
     for j in isler():
         ops = [op_from_dict(o) for o in j["ops"]]
-        bl = plan(ops, d, program_no=j["program_no"], safe_z=j["safe_z"], stock_top=j["stock_top"])
-        assert format(bl, d) == j["metin"][dil], f"tohum {j['seed']}"
+        kw = {k: j[k] for k in ("program_no", "safe_z", "stock_top")}
+
+        def yaz(o, kw=kw):
+            return format(plan(o, d, **kw), d)
+
+        altin_ayni(yaz(ops), j["metin"][dil], dil, yaz, ops)
 
 
 if __name__ == "__main__":

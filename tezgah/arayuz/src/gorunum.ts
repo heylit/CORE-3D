@@ -133,13 +133,8 @@ function studyoKur(): THREE.Scene {
   return s;
 }
 
-/** Stüdyo ortamı + PMREMGenerator ile scene.environment; ACESFilmic ton eşleme, SRGB çıkış. Dosya indirmez. */
-export function ortamKur(renderer: THREE.WebGLRenderer, sahne: THREE.Scene): void {
-  if (ortam && ortam.renderer === renderer && ortam.sahne === sahne) {
-    modUygula();
-    return;
-  }
-  if (ortam) ortamBirak();
+/** Stüdyo sahnesinden yansıma haritası (PMREM); ara nesneler bırakılır. */
+function haritaKur(renderer: THREE.WebGLRenderer): THREE.Texture {
   const pmrem = new THREE.PMREMGenerator(renderer);
   const studyo = studyoKur();
   const harita = pmrem.fromScene(studyo, 0.02).texture;
@@ -150,10 +145,28 @@ export function ortamKur(renderer: THREE.WebGLRenderer, sahne: THREE.Scene): voi
     }
   });
   pmrem.dispose();
+  return harita;
+}
+
+/** WebGL bağlamı geri gelince: harita yalnız GPU'da duruyordu, içeriği kayboldu; yeniden üretilir. */
+function baglamGeldi(): void {
+  if (!ortam) return;
+  ortam.harita.dispose();
+  ortam.harita = haritaKur(ortam.renderer);
+  modUygula();
+}
+
+/** Stüdyo ortamı + PMREMGenerator ile scene.environment; ACESFilmic ton eşleme, SRGB çıkış. Dosya indirmez. */
+export function ortamKur(renderer: THREE.WebGLRenderer, sahne: THREE.Scene): void {
+  if (ortam && ortam.renderer === renderer && ortam.sahne === sahne) {
+    modUygula();
+    return;
+  }
+  if (ortam) ortamBirak();
   ortam = {
     renderer,
     sahne,
-    harita,
+    harita: haritaKur(renderer),
     onceki: {
       toneMapping: renderer.toneMapping,
       renkUzayi: renderer.outputColorSpace as THREE.ColorSpace,
@@ -161,6 +174,7 @@ export function ortamKur(renderer: THREE.WebGLRenderer, sahne: THREE.Scene): voi
       background: sahne.background,
     },
   };
+  renderer.domElement.addEventListener("webglcontextrestored", baglamGeldi);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   // düz, opak zemin: parçanın parlaklığı CSS gradyanından ayrılır (ortam haritası arka plana çizilmez)
   sahne.background = new THREE.Color(ZEMIN);
@@ -171,6 +185,7 @@ export function ortamKur(renderer: THREE.WebGLRenderer, sahne: THREE.Scene): voi
 export function ortamBirak(): void {
   if (!ortam) return;
   const { renderer, sahne, harita, onceki } = ortam;
+  renderer.domElement.removeEventListener("webglcontextrestored", baglamGeldi);
   renderer.toneMapping = onceki.toneMapping;
   renderer.outputColorSpace = onceki.renkUzayi;
   sahne.environment = onceki.environment;

@@ -24,6 +24,7 @@ from pydantic import BaseModel
 
 from assy.model import Assembly, Component, transform
 from geometry.part import FaceRef, Part
+from malzeme.kutuphane import kutuphane
 from tezgah import SEMA, model_kopru
 from tezgah.ekranlar import Ekran
 from tezgah.gorunum import montaj_gorunumu
@@ -113,9 +114,17 @@ def gorunum_ucu(montaj: str = ORNEK) -> dict[str, BilesenGorunumSema]:
     return montaj_gorunumu(_montaj_oku(montaj))
 
 
+def _malzeme_adi(mid: str | None) -> str | None:
+    """Kayıttaki malzemenin gösterilecek adı: "ad (id)"; atanmamış → None."""
+    return None if mid is None else f"{kutuphane().get(mid).name} ({mid})"
+
+
 @router.get("/")
 def ornek_sahne() -> dict:
-    """{"sema", "bilesenler": [{"ad", "T", "gorunum", "yuzler": {FaceRef: {"gorunum", "indeksler"}}}]}."""
+    """{"sema", "bilesenler": [{"ad", "malzeme", "T", "gorunum", "yuzler": {FaceRef: …}}]}.
+
+    malzeme: gösterilecek ad (kayıttaki id ve ad); yüz: {"bitim", "gorunum", "indeksler"}.
+    """
     d = _ornek_dict()
     _, parcalar = _ornek()
     G = montaj_gorunumu(d)
@@ -123,11 +132,20 @@ def ornek_sahne() -> dict:
     for c in d["components"]:
         p = parcalar[c["part"]]
         g = G[c["name"]]
+        bitimler = (c.get("gorunum") or {}).get("bitim") or {}
         yuzler = {
-            ref: {"gorunum": yg, "indeksler": list(p.find(FaceRef.parse(ref)))}
+            ref: {"bitim": bitimler[ref], "gorunum": yg, "indeksler": list(p.find(FaceRef.parse(ref)))}
             for ref, yg in g["yuzler"].items()
         }
-        bilesenler.append({"ad": c["name"], "T": c["T"], "gorunum": g["gorunum"], "yuzler": yuzler})
+        bilesenler.append(
+            {
+                "ad": c["name"],
+                "malzeme": _malzeme_adi(c.get("material")),
+                "T": c["T"],
+                "gorunum": g["gorunum"],
+                "yuzler": yuzler,
+            }
+        )
     return {"sema": SEMA, "bilesenler": bilesenler}
 
 

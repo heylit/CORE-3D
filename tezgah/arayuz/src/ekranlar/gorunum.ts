@@ -28,12 +28,20 @@ const MODLAR: [GorunumModu, string][] = [
   ["analiz", "Analiz"],
 ];
 
+const MOD_NOTU: Record<GorunumModu, string> = {
+  gercekci: "Renk ve parlaklık malzemeden ve yüzey bitiminden gelir.",
+  teknik: "Bütün parçalar aynı düz renkte.",
+  analiz: "Örnek renk haritası: renk yüksekliği gösterir, hesap sonucu değildir.",
+};
+
 interface YuzGrubu {
+  bitim: string;
   gorunum: Gorunum;
   indeksler: number[];
 }
 interface Bilesen {
   ad: string;
+  malzeme: string | null; // gösterilecek malzeme adı
   T: number[][];
   gorunum: Gorunum;
   yuzler: Record<string, YuzGrubu>;
@@ -44,6 +52,17 @@ let grup: THREE.Group | null = null;
 let hazir = false;
 const aglar = new Map<string, THREE.Mesh>();
 const temizlik: (() => void)[] = [];
+/** Panel çizilince mod düğmelerini tazeler (komut paletinden geçişte de). */
+let dugmeleriYaz: () => void = () => {};
+const BITIM_ADI: Record<string, string> = {
+  ham: "ham",
+  frezelenmis: "frezelenmiş",
+  taslanmis: "taşlanmış",
+  parlatilmis: "parlatılmış",
+  eloksal: "eloksal",
+  boyali: "boyalı",
+  kumlanmis: "kumlanmış",
+};
 
 /** model_kopru.ag_ikili: başlık (sema, n, m, boşluk) + float32 köşe + int32 üçgen + int32 yüz; bloklar 8'e hizalı. */
 function agCoz(veri: ArrayBuffer): { V: Float32Array; T: Uint32Array; Y: Int32Array } {
@@ -111,38 +130,71 @@ function cercevele(s: Kabuk["sahne"], g: THREE.Object3D): void {
   const b = new THREE.Box3().setFromObject(g);
   if (b.isEmpty()) return;
   const m = b.getCenter(new THREE.Vector3());
-  const r = b.getSize(new THREE.Vector3()).length() * 1.6;
+  // sınır küresi dar kenara sığar: parçalar geniş ve dar pencerede kesilmez
+  const dusey = THREE.MathUtils.degToRad(s.kamera.fov) / 2;
+  const yatay = Math.atan(Math.tan(dusey) * s.kamera.aspect);
+  const r = (b.getSize(new THREE.Vector3()).length() / 2 / Math.sin(Math.min(dusey, yatay))) * 1.05;
   s.kontrol.target.copy(m);
   // önden, hafif soldan ve yukarıdan: yan yana parçalar ekranda üst üste binmez
-  s.kamera.position.set(m.x - r * 0.15, m.y - r * 0.85, m.z + r * 0.5);
+  s.kamera.position.copy(new THREE.Vector3(-0.15, -0.85, 0.5).setLength(r).add(m));
   s.kontrol.update();
 }
 
-function modSec(yeni: GorunumModu, dugmeler: Map<GorunumModu, HTMLButtonElement>): void {
+function modSec(yeni: GorunumModu): void {
   gorunumModu(yeni);
-  for (const [m, d] of dugmeler) d.classList.toggle("secili", m === yeni);
+  dugmeleriYaz();
   K?.sahne.ciz();
 }
 
-function panelKur(alan: HTMLElement): Map<GorunumModu, HTMLButtonElement> {
-  const kap = document.createElement("div");
-  kap.className = "gorunum-panel";
-  const baslik = document.createElement("h3");
-  baslik.textContent = "Görünüm modu";
-  kap.append(baslik);
-  const dugmeler = new Map<GorunumModu, HTMLButtonElement>();
-  for (const [m, ad] of MODLAR) {
+function eleman(etiket: string, sinif: string, metin = ""): HTMLElement {
+  const e = document.createElement(etiket);
+  if (sinif) e.className = sinif;
+  e.textContent = metin;
+  return e;
+}
+
+/** Sol panel: görünüm modu düğmeleri. */
+function panelKur(alan: HTMLElement): void {
+  const kap = eleman("section", "bolum");
+  const grupEl = eleman("div", "parca");
+  grupEl.setAttribute("role", "group");
+  grupEl.setAttribute("aria-label", "Görünüm modu");
+  const dugmeler = MODLAR.map(([m, ad]) => {
     const d = document.createElement("button");
+    d.type = "button";
     d.textContent = ad;
     d.dataset.testid = "gorunum-modu";
     d.dataset.mod = m;
-    d.addEventListener("click", () => modSec(m, dugmeler));
-    dugmeler.set(m, d);
-    kap.append(d);
+    d.addEventListener("click", () => modSec(m));
+    grupEl.append(d);
+    return d;
+  });
+  const not = eleman("p", "not-kucuk");
+  dugmeleriYaz = () => {
+    for (const d of dugmeler) d.setAttribute("aria-pressed", String(d.dataset.mod === aktifMod()));
+    not.textContent = MOD_NOTU[aktifMod()];
+  };
+  dugmeleriYaz();
+  kap.append(eleman("h2", "ust-baslik", "Görünüm modu"), grupEl, not);
+  alan.replaceChildren(kap); // kabuğun "yükleniyor" satırı kalkar
+  temizlik.push(() => {
+    dugmeleriYaz = () => {};
+    kap.remove();
+  });
+}
+
+/** Sağ panel: her parçanın malzemesi ve bitim tanımlı yüzleri. */
+function malzemePaneli(bilesenler: Bilesen[]): HTMLElement {
+  const kap = eleman("section", "bolum");
+  const liste = eleman("dl", "kv");
+  for (const b of bilesenler) {
+    liste.append(eleman("dt", "", b.ad), eleman("dd", "", b.malzeme ?? "malzeme atanmamış"));
+    for (const [ref, y] of Object.entries(b.yuzler)) {
+      liste.append(eleman("dt", "", `${ref} yüzü`), eleman("dd", "", BITIM_ADI[y.bitim] ?? y.bitim));
+    }
   }
-  alan.append(kap);
-  temizlik.push(() => kap.remove());
-  return dugmeler;
+  kap.append(eleman("h2", "ust-baslik", "Malzemeler"), liste);
+  return kap;
 }
 
 function kancaKur(k: Kabuk): void {
@@ -212,10 +264,7 @@ function komutlar(): Komut[] {
     kimlik: `gorunum-${m}`,
     baslik: `Görünüm: ${ad}`,
     anahtar_kelimeler: ["pbr", "malzeme", "görünüm"],
-    calistir: () => {
-      gorunumModu(m);
-      K?.sahne.ciz();
-    },
+    calistir: () => modSec(m),
   }));
 }
 
@@ -229,7 +278,8 @@ const ekran: EkranModulu = {
     const sahne = grup.parent as THREE.Scene;
     ortamKur(K.sahne.renderer, sahne);
     kancaKur(K);
-    const dugmeler = panelKur(alan);
+    document.querySelector<HTMLElement>("#uygulama")!.dataset.serit = "yok"; // oynatılacak bir şey yok
+    panelKur(alan);
     // geometri ve konumlar ekranın ucundan, görünümler SPEC 65b ucundan (GET /api/gorunum)
     const [veri, gorunumler] = await Promise.all([
       K.api.getJson<{ sema: number; bilesenler: Bilesen[] }>(""),
@@ -264,7 +314,8 @@ const ekran: EkranModulu = {
       aglar.set(b.ad, ag);
       grup.add(ag);
     }
-    modSec(aktifMod(), dugmeler);
+    K.mufettis(malzemePaneli(veri.bilesenler));
+    modSec(aktifMod());
     cercevele(K.sahne, grup);
     K.sahne.ciz();
     hazir = true;

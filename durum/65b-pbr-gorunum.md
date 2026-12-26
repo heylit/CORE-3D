@@ -1,18 +1,27 @@
 # DURUM — SPEC 65b PBR görünüm
 
-Dal: `claude/project-thread-9npdya` (oturumun verdiği dal; B2 iskeleti `7ec8f7d` üstünde, B2 birleşince main alınacak) · Oturum: bulut
+Dal: `claude/project-thread-y7mee8` (PR 145'in dalını, PR 165'in arayüzünü ve main'i içerir) · Oturum: bulut
 
 ## Sıradaki adım
-SPEC 66 (`malzeme.kutuphane`) birleşince main'i al: kalan 5 K4 testi açılır. K7 testindeki ipucu zamanlaması test
-thread'inde düzeltilecek (aşağıda). Sonra GitHub'da pytest + kapı yeşilse birleştir.
+PR 165 birleşince bu dal birleşir; PR 145 gereksiz kalır. WebGL bağlam kaybı ve malzeme paneli için testleri ayrı
+oturum yazmalı. PBR yalnız Görünüm ekranındaki örnek montajda; Montaj ve Model ekranlarına bağlanması ayrı iş.
 
 ## Test durumu
 | Tarih | Geçen | Kalan | Not |
 |---|---|---|---|
+| 2026-12-26 | 47 (pytest), 5 (Playwright; katı K8 beklenen hata) | 0 | K4 kütüphaneyle açıldı; K7 düzeltmesi (a6f3565) alındı |
 | 2026-10-18 | 42 (pytest) | 5 uygulanmamış | K4'ün 5 testi SPEC 66 kütüphanesini bekliyor; sahte kütüphaneyle 7/7 geçti |
 | 2026-10-18 | 4 (Playwright) | 1 | K7: kabuğun ipucu balonu 7 sn'de sönüyor, iki ekran görüntüsü arasında kayboluyor (test zamanlaması; `#ipucu` gizlenince geçer) |
 
 ## Son oturum
+**2026-12-26**
+- `malzeme.model.ModelError` ile `core.model.ModelError` ayrı sınıflar: kayıtta olmayan malzeme id'si artık
+  `core.model.ModelError` veriyor.
+- WebGL bağlamı düşüp geri gelince (GPU yeniden başlatma) 3B alan kullanıcı sürükleyene kadar boş kalıyordu; bütün
+  ekranlarda yeniden çiziliyor, Görünüm'de yansıma haritası da yeniden üretiliyor. Windows'ta boş çıkan Freze
+  görüntüsünün olası nedeni bu; Windows'ta doğrulanmadı.
+- Ekran PR 165'in arayüzüne uydu: panel düzeni, malzeme listesi, pencereye sığan kamera, zaman şeridi yok.
+
 **2026-10-18**
 - Metin onaylandı (16:19); `specs/65b-pbr-gorunum.md` olarak eklendi (Arayüz kod bloğu yalnız `ruff format` ile hizalandı, içerik aynı).
 - İskelet: `tezgah/gorunum.py` (`NotImplementedError`; `montaj_gorunumu` API gövdesi için), `tezgah/arayuz/src/gorunum.ts`

@@ -226,7 +226,5 @@ def _kayittan(mid: str, malzemeler: Mapping | None):
         from malzeme.kutuphane import kutuphane
     except ImportError:
         return None
-    try:
-        return kutuphane().get(mid)
-    except (KeyError, ModelError):
-        return None
+    kayit = kutuphane()
+    return kayit.get(mid) if mid in kayit else None

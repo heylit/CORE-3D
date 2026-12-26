@@ -22,6 +22,8 @@ Kod yazıldı; PR #49 CI yeşil olunca birleşir. Sıradaki: SPEC 03c (rampa / h
 - Testler ayrı oturumda yazıldı (commit 75e2090, düzeltme c1492d9; burada cherry-pick e708838, 7682c2b). Kod commit'i test dosyalarına dokunmaz.
 
 ## Notlar
+- 2026-12-26: `offset`, iç yarıçapı ≤ 1e-7 mm aşan `d`'de ince hilal bölgede "halka kapanmadı" hatası veriyordu
+  (`_inradius` ikiye bölmesi oraya düşünce plan çöküyordu). Alt parça artık çeyrek noktalarında da denetlenir.
 - `covered`: σ ≤ r'de doğrudan True (Önerme 1). σ ≈ r'de Y'nin dış ofsetinde sıfır yarıçaplı yaylar oluşup halka kapanmıyordu (halter, içbükey çokgenler).
 - Yaprak ek halka kuralı (`MIN_EXTRA` dahil) `cam/ops2d.py`'den `cam/rest.py`'ye taşındı, davranış aynı.
 

@@ -12,6 +12,11 @@ PR incelemesi ve birleştirme. Sonra SPEC 02 (kafes) bu iskeleti kullanır.
 | 2026-10-18 | 12 | 29 | Veri modeli testleri geçiyor, SPEC 01 testleri bilerek kırmızı (TDD). Yerelde Python 3.14.7 ile doğrulandı. |
 
 ## Son oturum
+**2026-12-26 — Bellek: dolgu azaltan sıra ve dizi tabanlı birleştirme**
+- `splu` sırası ters Cuthill-McKee yerine en küçük derece (`MMD_AT_PLUS_A`); pivot testi aynı, köşegen `perm_c` ile eşlenir.
+- `assemble_K` / `assemble_M` üçlüleri Python listesi yerine numpy dizisinde toplar.
+- Neden: 223 bin DOF'lu tet10 plakası (SPEC 67b K17) tek başına 11,6 GB istiyor, tam takımda bellek yetmiyordu.
+
 **2026-10-18 — Mekanizma kontrolü düzeltildi (inceleme Y3)**
 - Koşul sayısı (`cond`, sadece <= 2000 DOF) kaldırıldı. Yerine boyuttan bağımsız pivot testi:
   ters Cuthill-McKee sırası + satır değişimsiz `splu` (simetrik eliminasyon), her pivot

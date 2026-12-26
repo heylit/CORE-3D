@@ -111,13 +111,16 @@ class _Kurulum:
         self._duzlem_denetle(adim["kimlik"], pl)
         return pl
 
-    def _duzlem_denetle(self, kimlik: str, pl: Plane) -> None:
-        """Saklanan düzlem önceki parçanın bir düzlemsel yüzüyle hâlâ çakışıyor mu (sessiz kayma yok)."""
-        cakisik = self.parca is not None and any(
+    def _yuzle_cakisik(self, pl: Plane) -> bool:
+        return self.parca is not None and any(
             np.allclose(f.normal, pl.normal, atol=NORMAL_TOL)
             and abs(float((f.origin - pl.origin) @ pl.normal)) <= UZAKLIK_TOL
             for f in self.parca.planar_faces()
         )
+
+    def _duzlem_denetle(self, kimlik: str, pl: Plane) -> None:
+        """Saklanan düzlem önceki parçanın bir düzlemsel yüzüyle hâlâ çakışıyor mu (sessiz kayma yok)."""
+        cakisik = self._yuzle_cakisik(pl)
         self.rapor.kontroller.append(
             _kontrol(
                 "eskiz_duzlemi_kopuk",
@@ -261,12 +264,16 @@ class _Kurulum:
             raise GeometryError(f"Bu yüzde yalnız düz delik açılabilir ({cesit!r} yalnız +Z yüzde)")
         V0 = self.parca.volume
         p = self.parca
+        # hole() derinliği parçanın en üstünden ölçer; daha alçak bir yüzde (ör. cep tabanı) kör deliğin
+        # derinliği o yüzden ölçülür. Düzlem hiçbir yüzde değilse (kopuk uyarısı) üstten ölçüm sürer.
+        alcak = cesit == "duz" and t is not None and pl.origin[2] < p.bbox[1][2] - UZAKLIK_TOL
+        alcak = alcak and self._yuzle_cakisik(pl)
         for nk in adim["noktalar"]:
             if nk not in sk.points:
                 raise SketchError(f"Delik: eskizde {nk!r} noktası yok")
             q = pl.to_world((sk.points[nk].x, sk.points[nk].y))
             x, y = float(q[0]), float(q[1])
-            if not ust:
+            if not ust or alcak:
                 p = inclined_hole(p, q, -pl.normal, d, t)
             elif cesit == "duz":
                 p = hole(p, x, y, d, t)

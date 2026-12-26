@@ -2,7 +2,7 @@
 
 K1'deki her mesaj `^[^:]+: .+ — .+$` kalıbına uyar; `<ne yapılabilir>` en az 3 kelime; mesajda OCCT sınıf adı
 (`Standard_`, `StdFail_`, `BRep`) ve Python izi yok; neden zinciri `__cause__`'da korunur (`raise … from e`,
-`from None` değil). Mesajı `*/model.py`'de doğan durumlar Karar 4 gereği ayrı arayüz PR'ına kadar xfail.
+`from None` değil). Mesajı `*/model.py`'de doğan durumlar (Karar 4) da aynı kalıba uyar.
 
 Testler yalnız specs/54-saglamlik.md'den ve iskelet imzalarından yazıldı; SPEC 54 kodu okunmadı.
 """

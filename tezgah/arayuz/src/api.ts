@@ -28,10 +28,6 @@ async function yanit(r: Response): Promise<Response> {
 
 const yol = (ad: string) => `/api/is/${encodeURIComponent(ad)}`;
 
-export async function isListesi(): Promise<string[]> {
-  return (await (await yanit(await fetch("/api/isler"))).json()).isler;
-}
-
 export async function isAl(ad: string): Promise<Is> {
   return (await yanit(await fetch(yol(ad)))).json();
 }
@@ -71,8 +67,13 @@ async function degistir<T>(adres: string, govde: unknown, etiket?: string): Prom
   if (etiket !== undefined) basliklar["X-Tezgah-Etiket"] = encodeURIComponent(etiket);
   const r = await yanit(await fetch(adres, { method: "POST", headers: basliklar, body: JSON.stringify(govde) }));
   const j = (await r.json()) as T;
-  for (const cb of [...aboneler]) cb(etiket ?? null);
+  degisiklikBildir(etiket);
   return j;
+}
+
+/** Bu istemciden geçmeyen (PUT, DELETE) başarılı değişikliği abonelere duyurur. */
+export function degisiklikBildir(etiket?: string): void {
+  for (const cb of [...aboneler]) cb(etiket ?? null);
 }
 
 /** `/api/ekran/<ad>/` önekli istemci; postJson `X-Tezgah-Etiket` başlığı taşır, GET taşımaz. */

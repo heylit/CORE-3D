@@ -4,9 +4,9 @@ Dal: `claude/spec-16-teknik-resim-u8ylv2` (oturumun verdiği dal; SPEC 16 #22 bi
 `f623ab4` üstünden yeniden başladı) · Oturum: bulut thread "Teknik resim (SPEC 16)"
 
 ## Sıradaki adım
-B2 (#121) ve SPEC 66 (#127) main'e girince main'i dala merge et, `pytest --uygulanmamis-hata` ile 0 uygulanmamış
-gör; GitHub'da pytest + kapı yeşilse #139'u birleştir. K1b'nin tam testi (72 varken) test thread'inden gelirse
-cherry-pick et.
+B2, SPEC 66 ve SPEC 72 main'de; main dala alındı, K1b testleri artık atlanmadan koşuyor. Tek atlanan test
+`cam.omur`'u (SPEC 59, #137) bekler; #137 main'e girince kendiliğinden koşar. Kalan: GitHub'da pytest + kapi
+yeşil, sonra birleştirme onayı.
 
 ## Test durumu
 | Tarih | Geçen | Kalan | Not |

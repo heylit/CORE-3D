@@ -15,14 +15,19 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Literal
 
 import numpy as np
 
+import mesh
+from analiz.dayanim import _yuz_alani, parca_dayanimi
 from core.model import Model, ModelError
 from core.post import nodal_stress_tensors, von_mises
+from core.solver import solve
+from core.yukler import vector3
 from malzeme.model import Malzeme
+from mesh.yuz_esleme import PartMesh
 
 YUZEYLER = ("taslanmis", "islenmis", "sicak_haddelenmis", "dovme")
 
@@ -175,10 +180,7 @@ def yorulma(
 
     u_B ile R ikisi birden ya da hiçbiri → ModelError; R ∉ [−1, 1) → ModelError.
     """
-    if (u_B is None) == (R is None):
-        raise ModelError("İkinci yük durumu için u_B ya da R'den yalnız biri verilmeli")
-    if R is not None and not -1.0 <= R < 1.0:  # nan da buraya düşer
-        raise ModelError(f"R = {R}: −1 ≤ R < 1 olmalı (R = 1 değişken yük değildir)")
+    _ikinci_durum_denetle(u_B, R, "u_B")
     Rm = _Rm(malzeme)
     if malzeme.Rp02 is None:
         raise ModelError(f"'{malzeme.id}' malzemesinde Rp02 yok")
@@ -222,6 +224,14 @@ def yorulma(
     )
 
 
+def _ikinci_durum_denetle(B, R: float | None, ad: str) -> None:
+    """İkinci yük durumu ya `ad` ile ya da R ile verilir; R ∈ [−1, 1)."""
+    if (B is None) == (R is None):
+        raise ModelError(f"İkinci yük durumu için {ad} ya da R'den yalnız biri verilmeli")
+    if R is not None and not -1.0 <= R < 1.0:  # nan da buraya düşer
+        raise ModelError(f"R = {R}: −1 ≤ R < 1 olmalı (R = 1 değişken yük değildir)")
+
+
 def _dugum_gerilmeleri(model: Model, u: np.ndarray) -> np.ndarray:
     """(n_dugum, 6) düğüm gerilme tensörleri, model.nodes sırasında (SPEC 13)."""
     u = np.asarray(u, dtype=float)
@@ -246,5 +256,35 @@ def parca_yorulmasi(
     R: float | None = None,
     order: int = 2,
 ) -> Yorulma:
-    """Parça → ağ → statik çözüm → yorulma (67b köprü dili). 67b birleşince yazılacak (K7)."""
-    raise NotImplementedError("SPEC 68d: parca_yorulmasi (SPEC 67b parça köprüsünü bekliyor)")
+    """Parça → ağ → statik çözüm → yorulma (SPEC 67b `parca_dayanimi` köprüsüyle).
+
+    `yuk_A`, `yuk_B`: 67b `kuvvet` biçimi, [(FaceRef, (Fx, Fy, Fz)), ...]; yüze toplam kuvvet [N], alana
+    düzgün dağıtılır. `yuk_B` aynı ağda çözülür. yuk_B ile R'den yalnız biri verilir. Yük ya da mesnet
+    yok, bulunamayan yüz → ModelError.
+    """
+    _ikinci_durum_denetle(yuk_B, R, "yuk_B")
+    sabit, yuk_A = list(sabit), list(yuk_A)
+    if not sabit:
+        raise ModelError("parca_yorulmasi: en az bir sabit yüz gerekli")
+    if not yuk_A:
+        raise ModelError("parca_yorulmasi: yuk_A boş olamaz")
+    dayanim_siniri(malzeme, marin)  # malzeme / Marin hatası ağ ve çözümden önce
+
+    pm, u_A, _ = parca_dayanimi(part, h, malzeme, order=order, sabit=sabit, kuvvet=yuk_A)
+    u_B = None if yuk_B is None else _ayni_agda_coz(part, pm, list(yuk_B))
+    return yorulma(pm.model, u_A, u_B, R=R, malzeme=malzeme, marin=marin)
+
+
+def _ayni_agda_coz(part, pm: PartMesh, kuvvet: list) -> np.ndarray:
+    """`pm` ağında, aynı mesnetlerle yalnız `kuvvet` yükünün statik çözümü; pm.model'in yükleri değişmez."""
+    from geometry.part import GeometryError
+
+    m = replace(pm.model, loads=[])
+    for ref, F in kuvvet:
+        try:
+            tris = pm.triangles(part, ref)
+        except GeometryError as hata:
+            raise ModelError(str(hata)) from None
+        F = vector3(F, f"'{ref}' kuvveti")
+        mesh.add_traction(m, tris, F / _yuz_alani(m, tris))
+    return solve(m).u

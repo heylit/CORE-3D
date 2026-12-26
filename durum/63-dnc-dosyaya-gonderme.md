@@ -19,8 +19,12 @@ Kalan: yeni uçların ve pencerenin bağımsız testleri (ayrı oturum); torna k
   `src/ekranlar/gonder.ts`.
 - Önizleme gerçek `dnc.gonder`'i geçici klasöre çalıştırır; hedefe ve kayda dokunmaz. Gönderim önizlemenin
   sha256'sını (`ozet`) taşır: program arada değiştiyse yazılmaz.
-- Ekrandan eklenen tezgâhın eksen kursu ve `tool_change_z`'si boştur, `verified` hep False: hazır profillerin
-  Z kursu, ölçü boyu olmayan Tezgah takımlarını reddediyor. Ekran yapılamayan denetimleri uyarı olarak yazar.
+- Ekrandan eklenen tezgâhın eksen kursu isteğe bağlıdır. Verilirse her gönderimde takım boyları ve iş sıfırının
+  makine koordinatı istenir (`Olcu`): kurs denetlenir, `tool_change_z` varsa G53 / M91 çekilmesi yazılır.
+  Ölçüler op ve kurulum kopyalarına işlenir, iş ve proje değişmez. Verilmezse yapılamayan denetimler uyarı olur.
+- GRBL'de çok takımlı işte boylar hep istenir; `length_offsets` ilk takıma göre yazılır (G43.1), G54 Z'si ilk
+  takımla ölçülmüş sayılır. Boysuz program reddedilir.
+- Profil hep `verified=False`.
 - Tezgâh profilleri `yerel_parcalar/tezgah-profilleri/` altında (repoya girmez).
 
 **2026-10-18**

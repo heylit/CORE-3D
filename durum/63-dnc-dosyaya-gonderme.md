@@ -3,16 +3,26 @@
 Dal: `claude/spec-38-is-foyu-y2a9bm` (oturumun verdiği dal, güncel `main`'den yeniden başlatıldı) · Oturum: bulut
 
 ## Sıradaki adım
-Kod hazır (K1–K7, K9 yeşil); PR #130 birleşince K8 Tezgah ucu Tezgah thread'inde
-(`/mnt/project-files/dnc-63/tezgah-gonder-ucu.md`).
+K8 ucu ve Freze ekranındaki "Tezgâha gönder" penceresi hazır (dal `claude/project-thread-z1xocg`, tabanı PR #165).
+Kalan: yeni uçların ve pencerenin bağımsız testleri (ayrı oturum); torna karşılığı.
 
 ## Test durumu
 | Tarih | Geçen | Kalan | Not |
 |---|---|---|---|
 | 2026-10-18 | — | — | İskelet: gövdeler `NotImplementedError` |
 | 2026-10-18 | 156 (`tests/atolye`) | 0 | SPEC 48 birleşince `profil_ozeti` testleri de koşuyor; K8 Tezgah thread'inde |
+| 2026-12-26 | 8 (`tests/tezgah/test_gonder_ucu.py`) | 0 | K8; test commit'i 95445e6 cherry-pick edildi |
 
 ## Son oturum
+**2026-12-26** (ekran)
+- Uçlar `tezgah/ekranlar/_gonder.py`'de: hedef listele / ekle / sil, kayıtlar, önizle, gönder. Pencere
+  `src/ekranlar/gonder.ts`.
+- Önizleme gerçek `dnc.gonder`'i geçici klasöre çalıştırır; hedefe ve kayda dokunmaz. Gönderim önizlemenin
+  sha256'sını (`ozet`) taşır: program arada değiştiyse yazılmaz.
+- Ekrandan eklenen tezgâhın eksen kursu ve `tool_change_z`'si boştur, `verified` hep False: hazır profillerin
+  Z kursu, ölçü boyu olmayan Tezgah takımlarını reddediyor. Ekran yapılamayan denetimleri uyarı olarak yazar.
+- Tezgâh profilleri `yerel_parcalar/tezgah-profilleri/` altında (repoya girmez).
+
 **2026-10-18**
 - Onaylı metin `specs/63-dnc-dosyaya-gonderme.md`'ye kondu.
 - `atolye/dnc.py` arayüz iskeleti ve `atolye/dnc_kurallari.json` kural tablosu yazıldı.

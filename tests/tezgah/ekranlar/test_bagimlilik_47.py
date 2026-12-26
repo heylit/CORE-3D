@@ -296,7 +296,7 @@ def _git(*arg: str) -> str:
 
 def _kendi_dosyalar() -> list[str]:
     """Bu dalın kendi commit'lerinin (merge olmayan; `origin/main`'de ve başka uzak dalda bulunmayan)
-    değiştirdiği dosyalar. `main`'in kendisinde boş liste."""
+    değiştirdiği dosyalar. Adında `spec-47` geçmeyen dalda (`main` ve ayrık HEAD dahil) test atlanır."""
     try:
         _git("rev-parse", "--verify", "--quiet", "origin/main")
     except (OSError, subprocess.CalledProcessError):
@@ -307,6 +307,8 @@ def _kendi_dosyalar() -> list[str]:
         dal = _git("rev-parse", "--abbrev-ref", "HEAD").strip()
     except subprocess.CalledProcessError:
         pytest.skip("HEAD çözülemedi")
+    if "spec-47" not in dal:  # K22 yalnız bu SPEC'in PR'ı için; ayrık HEAD'de dal adı "HEAD"
+        pytest.skip(f"SPEC 47 dalı değil ({dal}): PR kapsamı kuralı yalnız adında 'spec-47' geçen dalda")
     kendi_uzak = f"refs/remotes/origin/{dal}"
     diger = [
         r

@@ -13,9 +13,17 @@ PR incelemesi ve birleştirme. Sonra SPEC 02 (kafes) bu iskeleti kullanır.
 
 ## Son oturum
 **2026-12-26 — Bellek: dolgu azaltan sıra ve dizi tabanlı birleştirme**
-- `splu` sırası ters Cuthill-McKee yerine en küçük derece (`MMD_AT_PLUS_A`); pivot testi aynı, köşegen `perm_c` ile eşlenir.
+- `splu` sırası ters Cuthill-McKee yerine en küçük derece (`MMD_AT_PLUS_A`); mekanizma testi aşağıda.
 - `assemble_K` / `assemble_M` üçlüleri Python listesi yerine numpy dizisinde toplar.
 - Neden: 223 bin DOF'lu tet10 plakası (SPEC 67b K17) tek başına 11,6 GB istiyor, tam takımda bellek yetmiyordu.
+
+**2026-12-26 — Mekanizma testi: pivot sınırı yerine enerji ölçütü**
+- Hata: `d_i <= 1e-13 · K_ii` testi eksik mesnetli bazı 3B modelleri kaçırıyordu (ör. tek kenarı tutulu kutu) ve
+  `solve` hata vermeden sonuç döndürüyordu. Yuvarlama birikince mekanizmanın pivotu sıfırdan uzak kalıyor.
+- Yeni test: en yumuşak şeklin enerjisi yuvarlama gürültüsünden ayırt edilemiyorsa `ModelError` (`_enerjisiz_hareket_var`).
+- Deneme (repo dışı betik): 48 eksik mesnetli kutunun 48'i yakalandı (eski test 43), 16 geçerli kutu çözüldü. 97 bin DOF'a
+  kadar, döndürülmüş ağlarda da ayrım korunuyor.
+- Sınır: çelik içinde 1e-6 MPa'lık eleman (rijitlik oranı 5e-12) ~20 bin elemana kadar kabul edilir; ötesi `ModelError`.
 
 **2026-10-18 — Mekanizma kontrolü düzeltildi (inceleme Y3)**
 - Koşul sayısı (`cond`, sadece <= 2000 DOF) kaldırıldı. Yerine boyuttan bağımsız pivot testi:

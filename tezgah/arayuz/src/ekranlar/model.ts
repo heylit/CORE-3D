@@ -6,6 +6,7 @@ import * as THREE from "three";
 import { type Duzlem, isinDuzlemUv, type Nokta2, yakalamaOnerileri } from "../eskiz";
 import type { Kontrol, Nokta3 } from "../tipler";
 import "./model.css";
+import { DfmPaneli } from "./model_dfm";
 import type { EkranModulu, Kabuk, Komut } from "./tip";
 
 const AD = "model";
@@ -146,6 +147,7 @@ let grup: THREE.Group | null = null;
 const parcaG = new THREE.Group();
 const eskizG = new THREE.Group();
 let girdi: HTMLInputElement | null = null;
+let dfm: DfmPaneli | null = null;
 
 function kabuk(): Kabuk {
   if (!K) throw new Error("model ekranı açık değil");
@@ -666,6 +668,7 @@ async function modelYaz(m: ModelJ, k?: number): Promise<void> {
   S.k = k ?? m.adimlar.length;
   await agYukle();
   panelleriCiz();
+  void dfm?.degisti(S.hacim !== null);
 }
 
 /** İlk k adımda katı var mı (yalnız eskizse ağ istenmez). */
@@ -1004,6 +1007,7 @@ function mufettisCiz(): void {
     h.setAttribute("role", "status");
     kap.append(h);
   }
+  if (dfm && !S.eskiz) kap.append(dfm.kutu); // eskiz çizerken panel dar: bulgular gizli
   K.mufettis(kap);
   K.kanitlar(S.rapor?.kontroller ?? []);
 }
@@ -1048,6 +1052,14 @@ const ekran: EkranModulu = {
     S.hazir = false;
     grup = K.sahne.katman(AD);
     grup.add(parcaG, eskizG);
+    dfm = new DfmPaneli({
+      grup,
+      ciz: () => K?.sahne.ciz(),
+      sonAdimaGit: async () => {
+        const son = S.model?.adimlar.length ?? 0;
+        if (S.k !== son) await gecmiseGit(son);
+      },
+    });
     const kancaAlanlari = {
       get hazir() {
         return S.hazir;
@@ -1109,6 +1121,8 @@ const ekran: EkranModulu = {
 
   kapat(): void {
     for (const f of temizlik.splice(0)) f();
+    dfm?.kapat();
+    dfm = null;
     if (K) {
       K.sahne.kontrol.enabled = true;
       grup?.remove(parcaG, eskizG);

@@ -1,18 +1,25 @@
 # DURUM — SPEC 61 dfm-denetimi
 
-Dal: `claude/project-thread-aeemx5` · Oturum: bulut
+Dal: `claude/project-thread-u6figp` · Oturum: bulut
 
 ## Sıradaki adım
-`atolye/dfm.py` main'de (PR #131). K11: `GET /api/ekran/model/dfm` ayrı modülde (`tezgah/ekranlar/dfm.py`, sekme
-olmayan ekran kaydı, `kur(app)` ile bağlanır; model ekranının dosyasına dokunulmaz). İskelet push edildi; testi
-SPEC 61 test oturumu yazar (`tests/tezgah/test_dfm_ucu.py`), sonra kod.
+K11 ucu ve Model ekranındaki panel dalda. Kalan: Karar 3 (DFM hatalarının `tezgaha-gonder` yanıtındaki `kontroller`
+listesine eklenmesi) ve panelin ayrı oturumda yazılacak ön yüz testleri.
 
 ## Test durumu
 | Tarih | Geçen | Kalan | Not |
 |---|---|---|---|
 | 2026-10-18 | 25 | 0 | `tests/atolye/test_dfm.py`, `test_dfm_hiz.py` (test commit 23fece2, ayrı oturum) |
+| 2026-12-26 | 9 | 0 | `tests/tezgah/test_dfm_ucu.py` (test commit 8dbf144 + de9bbcc, ayrı oturumlar) |
 
 ## Son oturum
+**2026-12-26 (K11)**
+- `tezgah/ekranlar/dfm.py`: uç yazıldı. Bütçe 1 s; aşılırsa kısmi yanıt, ekran `?tam=true` ile bütçesiz denetimi ister.
+  Sonraki bir adım hatalıysa hatadan önceki katı denetlenir ve bu `uyarilar`da yazar.
+- `tezgah/arayuz/src/ekranlar/model_dfm.ts` + `.css`: panel; model her değiştiğinde yenilenir, bulguya tıklanınca yüz
+  boyanır. Vurgu `/ag` yanıtındaki yüz indisleriyle yapılır, çünkü `/yuz/{index}` yalnız düzlemsel yüzde çalışır
+  (delik yüzleri silindirik). `model.ts`'te yalnız bağlama satırları var.
+
 **2026-10-18**
 - SPEC onaylı metni `specs/61-dfm-denetimi.md`'ye kondu (kullanıcı, 16:06 UTC).
 - Uygulama notları (koordinatör onayı, 16:45 UTC; SPEC metni değişmedi):

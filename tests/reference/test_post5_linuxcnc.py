@@ -2,9 +2,15 @@
 
 Testler yalnız SPEC 51 metninden, iskelet imzalarından ve main'deki SPEC 42 işlevlerinden yazıldı.
 `rs274` (LinuxCNC'nin bağımsız yorumlayıcısı) programı yorumlar; kanonik `STRAIGHT_FEED` eksen değerleri
-bizim eklem değerlerimizle (42 `linearize` → `joint_path`) yazılan ondalık toleransında, G93 kipindeki
-`SET_FEED_RATE` değerleri programa yazılan F değerleriyle aynen aynı olmalı (yazılan F'nin 42 `inverse_time`
-ile karşılaştırması K6'da). İş sıfırı makine sıfırında (`Wcs()`): rs274'ün
+bizim eklem değerlerimizle (42 `linearize` → `joint_path`) yazılan ondalık toleransında olmalı.
+
+G93'te LinuxCNC kanonik hızı dakika başına birim olarak kendisi hesaplar: `SET_FEED_RATE` = yazılan F × blok
+boyu (2.9.9 `interp_inverse.cc`, `inverse_time_rate_straight`). Blok boyu (`interp_find.cc`,
+`find_straight_length`): X, Y, Z'den biri hareket ediyorsa XYZ uzaklığı, etmiyorsa döner eksenlerin
+derece cinsinden uzaklığı.
+`SET_FEED_MODE` G93'te de 0'dır, 1 yalnız G95'tedir (`interp_convert.cc`): kip G93'ü ayırt etmez, bu yüzden
+bütün besleme hareketleri G93 satırlarıyla bire bir eşlenir. Yazılan F'nin 42 `inverse_time` ile
+karşılaştırması K6'dadır (`test_post5_g93.py`). İş sıfırı makine sıfırında (`Wcs()`): rs274'ün
 sıfır ofsetleriyle program koordinatı = makine koordinatı. `rs274` PATH'te yoksa test atlanır.
 """
 
@@ -13,6 +19,7 @@ from __future__ import annotations
 import re
 import shutil
 import subprocess
+from typing import NamedTuple
 
 import numpy as np
 import pytest
@@ -44,11 +51,32 @@ _CANON = re.compile(r"(STRAIGHT_TRAVERSE|STRAIGHT_FEED|SET_FEED_RATE|SET_FEED_MO
 EKSEN_SIRASI = "ABC"  # rs274 STRAIGHT_FEED(x, y, z, a, b, c[, u, v, w])
 TOL_L = 0.5e-3 + 1e-9  # mm, 3 ondalık
 TOL_ACI = 0.5e-3 + 1e-9  # derece, 3 ondalık
+# rs274 bütün sayıları "%.4f" yazar (`saicanon.cc`). Program 3 ondalıklı, iş sıfırı 0 olduğundan basılan
+# konumlar tamdır; hızda yalnız basılan hızın yuvarlaması (0.5e-4 mm/dk) ve kayan nokta
+# hatası (rel 1e-9) kalır.
+TOL_HIZ = 0.5e-4
+TOL_HIZ_REL = 1e-9
+HAREKETSIZ = 1e-7  # `find_straight_length`: bundan küçük eksen farkı hareket sayılmaz
 KURULUM0 = Setup("bag", Wcs("G54", (0.0, 0.0, 0.0)), Stock(-80.0, -80.0, -60.0, 80.0, 80.0, 60.0))
 
 
-def rs274_besleme(text: str, tmp_path) -> list[tuple[np.ndarray, float | None, int]]:
-    """Programı rs274 ile yürütür: [(x, y, z, a, b, c), o anki F, besleme kipi] her STRAIGHT_FEED için."""
+class Besleme(NamedTuple):
+    """Bir `STRAIGHT_FEED`: başlangıç ve bitiş (x, y, z, a, b, c), etkin kanonik hız ve besleme kipi."""
+
+    q0: np.ndarray
+    q1: np.ndarray
+    hiz: float | None
+    kip: int
+
+
+def blok_boyu(q0: np.ndarray, q1: np.ndarray) -> float:
+    """LinuxCNC'nin G93 boyu: XYZ hareket ediyorsa XYZ uzaklığı [mm], yoksa döner uzaklık [derece]."""
+    d = q1 - q0
+    return float(np.linalg.norm(d[:3] if np.any(np.abs(d[:3]) > HAREKETSIZ) else d[3:]))
+
+
+def rs274_besleme(text: str, tmp_path) -> list[Besleme]:
+    """Programı rs274 ile yürütür; başlangıç bir önceki kanonik konumdur (`STRAIGHT_TRAVERSE` dahil)."""
     src = tmp_path / "prog.ngc"
     govde = [s for s in text.splitlines() if s.strip() != "%" and not re.match(r"^(N\d+\s*)?O\d", s)]
     src.write_text("%\n" + "\n".join(govde) + "\n%\n")
@@ -63,14 +91,18 @@ def rs274_besleme(text: str, tmp_path) -> list[tuple[np.ndarray, float | None, i
     )
     sonuc = []
     feed, kip = None, 0
+    konum = np.zeros(6)
     for ad, args in _CANON.findall(out.stdout):
         v = [float(a) for a in args.split(",") if a.strip()]
         if ad == "SET_FEED_RATE":
             feed = v[0]
         elif ad == "SET_FEED_MODE":
             kip = int(v[-1])
-        elif ad == "STRAIGHT_FEED":
-            sonuc.append((np.array(v[:6]), feed, kip))
+        else:
+            q1 = np.array(v[:6])
+            if ad == "STRAIGHT_FEED":
+                sonuc.append(Besleme(konum, q1, feed, kip))
+            konum = q1
     if not sonuc:
         pytest.fail(f"rs274 besleme hareketi üretmedi:\n{out.stdout[-2000:]}\n{out.stderr[-2000:]}")
     return sonuc
@@ -111,10 +143,18 @@ def test_k7_rs274_eklem_degerleri_ve_g93(ad, tmp_path):
     assert len(yazilan) == len(lin.moves)
 
     besleme = rs274_besleme(metin, tmp_path)
-    g93 = [(q, f) for q, f, kip in besleme if kip == 1]  # SET_FEED_MODE(1) = ters zaman
-    assert len(g93) == len(lin.moves)
-    for i, ((q, f), qb, (_, tok)) in enumerate(zip(g93, Q[1:], yazilan, strict=True)):
-        np.testing.assert_allclose(q[:3], qb[:3], atol=TOL_L, err_msg=f"hareket {i} XYZ")
-        np.testing.assert_allclose(q[3:][sutun], qb[3:], atol=TOL_ACI, err_msg=f"hareket {i} döner")
-        assert tok is not None and f is not None
-        assert f == pytest.approx(float(tok), rel=1e-12), f"hareket {i}: rs274 F {f} ≠ yazılan F{tok}"
+    assert len(besleme) == len(lin.moves)  # hepsi G93 satırı: başka kipte besleme hareketi yok
+    for i, (b, qb, (_, tok)) in enumerate(zip(besleme, Q[1:], yazilan, strict=True)):
+        np.testing.assert_allclose(b.q1[:3], qb[:3], atol=TOL_L, err_msg=f"hareket {i} XYZ")
+        np.testing.assert_allclose(b.q1[3:][sutun], qb[3:], atol=TOL_ACI, err_msg=f"hareket {i} döner")
+        assert b.kip == 0, f"hareket {i}: devir başına ilerleme (G95) etkin"
+        assert tok is not None and b.hiz is not None
+        hiz = float(tok) * blok_boyu(b.q0, b.q1)
+        assert abs(b.hiz - hiz) <= TOL_HIZ + TOL_HIZ_REL * hiz, f"hareket {i}: rs274 {b.hiz} ≠ F{tok} × boy"
+
+
+def test_blok_boyu_elle():
+    """3-4-5 üçgeni: XYZ hareket ederken döner eksen boya girmez; yalnız dönerken boy derecedir."""
+    q0 = np.zeros(6)
+    assert blok_boyu(q0, np.array([3.0, 4.0, 0.0, 30.0, 0.0, 40.0])) == pytest.approx(5.0)
+    assert blok_boyu(q0, np.array([0.0, 0.0, 0.0, 30.0, 0.0, 40.0])) == pytest.approx(50.0)

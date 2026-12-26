@@ -17,17 +17,20 @@ from __future__ import annotations
 import json
 import threading
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from fastapi import APIRouter, FastAPI, HTTPException
 from fastapi.responses import Response
 from pydantic import BaseModel
 
 from assy.model import Assembly, Component, transform
-from geometry.part import FaceRef, Part
 from malzeme.kutuphane import kutuphane
-from tezgah import SEMA, model_kopru
+from tezgah import SEMA
 from tezgah.ekranlar import Ekran
 from tezgah.gorunum import montaj_gorunumu
+
+if TYPE_CHECKING:
+    from geometry.part import Part
 
 router = APIRouter()
 IKILI = "application/octet-stream"
@@ -61,12 +64,15 @@ def _kati(p: Part, names=None) -> Part:
     """build123d alt sınıfını (ör. Box) düz Solid'e çevirir; yüz sırası aynı kalır (ag_ikili için)."""
     import build123d as bd
 
+    from geometry.part import Part
+
     return Part(bd.Solid(p.shape.wrapped), name=p.name, names=names)
 
 
 def _ornek() -> tuple[Assembly, dict[str, Part]]:
     """C45 gövde, üst yüzü eloksal 6061 kapak, POM-C blok (uydurma geometri)."""
     from geometry.features import block, hole
+    from geometry.part import FaceRef
 
     with _kilit:
         if not _parcalar:
@@ -125,6 +131,8 @@ def ornek_sahne() -> dict:
 
     malzeme: gösterilecek ad (kayıttaki id ve ad); yüz: {"bitim", "gorunum", "indeksler"}.
     """
+    from geometry.part import FaceRef
+
     d = _ornek_dict()
     _, parcalar = _ornek()
     G = montaj_gorunumu(d)
@@ -154,6 +162,8 @@ def ornek_ag(bilesen: str) -> Response:
     _, parcalar = _ornek()
     if bilesen not in parcalar:
         raise HTTPException(404, f"Bilinmeyen bileşen: {bilesen!r}")
+    from tezgah import model_kopru  # build123d'yi yükler; açılış beklemesin
+
     return Response(model_kopru.ag_ikili(parcalar[bilesen]), media_type=IKILI)
 
 

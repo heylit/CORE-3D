@@ -22,9 +22,7 @@ from pathlib import Path
 
 from fastapi import FastAPI
 
-from atolye.dfm import denetle
 from cam.library import load_library
-from geometry.part import GeometryError
 from tezgah.ekranlar import Ekran, paylasilan_bolum
 
 AD = "dfm"
@@ -36,6 +34,9 @@ BUTCE_S = 1.0  # s, canlı denetim (SPEC 61 §8)
 
 def model_dfm(tam: bool = False) -> dict:
     """Güncel modelin DFM raporu (SPEC 61 K11). Katı yoksa GeometryError → 422. tam: süre bütçesi yok."""
+    # build123d'yi yükleyenler: açılış beklemesin
+    from atolye.dfm import denetle
+    from geometry.part import GeometryError
     from tezgah.modelleme import insa
 
     p, r = insa(paylasilan_bolum("model"))

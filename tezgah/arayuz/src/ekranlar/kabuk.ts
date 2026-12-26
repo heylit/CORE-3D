@@ -917,6 +917,8 @@ class KabukOnYuz {
   }
 
   private async kaydet(farkli: boolean): Promise<void> {
+    if (!this.durum) await this.dene(() => this.yenile(false)); // açılışta basılan tuş kaybolmasın
+    if (!this.durum) return; // proje okunamadı: nedeni gösterildi, yanlış yere kaydetme penceresi açılmaz
     if (farkli || !this.durum?.yol) {
       this.paletAc({ tur: "yol", amac: "kaydet" });
       return;

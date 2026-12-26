@@ -177,13 +177,14 @@ def _sonlu(v: Any) -> bool:
 def ucretleri_oku(yol: str | Path = VARSAYILAN_YOL) -> Ucretler:
     """Ücret dosyasını okur. Dosya yoksa ModelError:
     "Atölye ücret dosyası yok: <yol>. Örnek: examples/58_atolye_ucretleri_ornek.json"."""
+    verilen = str(yol)  # mesajda çağıranın yazdığı biçim; Path, Windows'ta / yerine ters çizgi yazar
     yol = Path(yol)
     if not yol.is_file():
-        raise ModelError(f"Atölye ücret dosyası yok: {yol.as_posix()}. Örnek: {ORNEK_YOL}")
+        raise ModelError(f"Atölye ücret dosyası yok: {verilen}. Örnek: {ORNEK_YOL}")
     try:
         veri = json.loads(yol.read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError, json.JSONDecodeError) as e:
-        raise ModelError(f"Atölye ücret dosyası okunamadı: {yol.as_posix()} ({e})") from e
+        raise ModelError(f"Atölye ücret dosyası okunamadı: {verilen} ({e})") from e
     return Ucretler.from_dict(veri)
 
 

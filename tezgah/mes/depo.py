@@ -24,6 +24,7 @@ import re
 import threading
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 from core.model import ModelError
 from tezgah.mes.sema import Ciktilar, IsEmri, IsEmriDurumu, Takim
@@ -75,6 +76,16 @@ class MesDepo:
     sayac: int = 0
     dondurulan: dict[str, dict] = field(default_factory=dict)
     gonderilen: dict[str, str] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class MaliyetGirdisi:
+    """SPEC 58 süre / maliyet girdileri: iş föyü (JobSheet), tezgâh profili, stok ve iş emri."""
+
+    foy: Any
+    profil: Any
+    stok: Any
+    is_emri: IsEmri
 
 
 # ---------------------------------------------------------------- saklama
@@ -258,7 +269,13 @@ def _ciktilar(e: IsEmri, is_adi: str) -> dict:
         # Ö2 programın her hareketini arar: delik işlemi de açılımıyla, programı yazan lehçede verilir.
         yollar = [op if isinstance(op, Toolpath) else op.to_toolpath(dialect_for(m)) for op in ops]
         uyarilar = list(dnc.denetle(metin, m, yollar, kopru.kontroller(tanim)))
-    return {"program": metin, "foy": render_html(foy), "takimlar": satirlar, "uyarilar": uyarilar}
+    return {
+        "program": metin,
+        "foy": render_html(foy),
+        "takimlar": satirlar,
+        "uyarilar": uyarilar,
+        "hesap": MaliyetGirdisi(foy, m, tanim.kurulum.stock, e),  # dondurulmaz
+    }
 
 
 def hazirla(d: MesDepo, mes_id: str) -> IsEmriDurumu:
@@ -420,6 +437,27 @@ def foy_html(d: MesDepo, mes_id: str) -> str:
 
 def takim_listesi(d: MesDepo, mes_id: str) -> list[Takim]:
     return [Takim.model_validate(t) for t in _dondurulan(d, mes_id)["takimlar"]]
+
+
+def maliyet_girdisi(d: MesDepo, mes_id: str) -> MaliyetGirdisi:
+    """hazir / gonderildi iş emrinin süre ve maliyet girdileri, bağlı işten; değilse MesCakisma.
+
+    `gonderildi` iş emri tazelenmez: bağlı iş gönderimden sonra değiştiyse sayı gönderilen programa ait
+    olmazdı, o yüzden MesCakisma.
+    """
+    from tezgah import depo as is_deposu
+
+    _dondurulan(d, mes_id)
+    k = al(d, mes_id)
+    degisti = (
+        f"İş emri {mes_id}: bağlı iş {k.is_adi!r} hazırlandıktan sonra değişti; süre ve maliyet verilemez"
+    )
+    if not is_deposu.var_mi(k.is_adi):
+        raise MesCakisma(degisti)
+    c = _ciktilar(k.is_emri, k.is_adi)
+    if (_ozet(c["program"]), _ozet(c["foy"])) != (k.ciktilar.program_ozeti, k.ciktilar.foy_ozeti):
+        raise MesCakisma(degisti)
+    return c["hesap"]
 
 
 def izinli_kokenler(yol: Path = AYAR_YOLU) -> list[str]:

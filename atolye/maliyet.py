@@ -179,11 +179,11 @@ def ucretleri_oku(yol: str | Path = VARSAYILAN_YOL) -> Ucretler:
     "Atölye ücret dosyası yok: <yol>. Örnek: examples/58_atolye_ucretleri_ornek.json"."""
     yol = Path(yol)
     if not yol.is_file():
-        raise ModelError(f"Atölye ücret dosyası yok: {yol}. Örnek: {ORNEK_YOL}")
+        raise ModelError(f"Atölye ücret dosyası yok: {yol.as_posix()}. Örnek: {ORNEK_YOL}")
     try:
         veri = json.loads(yol.read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError, json.JSONDecodeError) as e:
-        raise ModelError(f"Atölye ücret dosyası okunamadı: {yol} ({e})") from e
+        raise ModelError(f"Atölye ücret dosyası okunamadı: {yol.as_posix()} ({e})") from e
     return Ucretler.from_dict(veri)
 
 

@@ -39,7 +39,6 @@ from cam.model import CamError
 from core.model import ModelError
 from fileio.kurtarma import KurtarmaAyari
 from fileio.proje import Onbellek, Proje, ProjeError, kanonik, ozet
-from geometry.part import GeometryError
 from sketch.model import SketchError
 from tezgah.ekranlar import Ekran, ekranlar
 
@@ -53,7 +52,13 @@ VARSAYILAN_KLASOR = Path.home() / "3D-CORE projeleri"
 SECIMLER = ("kurtar", "yoksay", "ikisi")  # SPEC 54 §5 açılış seçenekleri
 
 # Kullanıcıya 422 olarak dönen çekirdek hataları (A3 hata işleyicisiyle aynı küme).
-CEKIRDEK_HATALARI = (ProjeError, CamError, ModelError, AssyError, GeometryError, SketchError, KeyError)
+# GeometryError ayrı tanınır (hata.geometri_hatasi_mi): geometry.part açılışta yüklenmez.
+CEKIRDEK_HATALARI = (ProjeError, CamError, ModelError, AssyError, SketchError, KeyError)
+
+
+def _cekirdek_mi(e: BaseException | None) -> bool:
+    return isinstance(e, CEKIRDEK_HATALARI) or hata.geometri_hatasi_mi(e)
+
 
 Etki = list[dict]
 
@@ -700,7 +705,9 @@ def _router(app: FastAPI) -> APIRouter:
         k.son_hata_bolumu = None
         try:
             return f(k, *a)
-        except CEKIRDEK_HATALARI as e:
+        except Exception as e:
+            if not _cekirdek_mi(e):
+                raise
             return _hata(e, k)
 
     def yanit(k: Kabuk, etki: Etki) -> dict:
@@ -824,7 +831,9 @@ def kur(app: FastAPI) -> None:
         k.son_hata_bolumu = None
         try:
             k.yakala(etiket, ekran)
-        except CEKIRDEK_HATALARI as e:
+        except Exception as e:
+            if not _cekirdek_mi(e):
+                raise
             return _hata(e, k)
         return yanit
 
@@ -835,9 +844,14 @@ def _hata_isleyicileri(app: FastAPI) -> None:
     async def cekirdek(istek: Request, e: Exception) -> JSONResponse:
         return _hata(e, _kabuk_al(app))
 
+    async def deger(istek: Request, e: Exception) -> JSONResponse:
+        if not hata.geometri_hatasi_mi(e):
+            raise e  # başka ValueError çekirdek hatası değildir: 500 + günlük (`ic`)
+        return await cekirdek(istek, e)
+
     async def http(istek: Request, e: StarletteHTTPException):
         neden = e.__context__
-        if e.status_code == 422 and isinstance(neden, CEKIRDEK_HATALARI):
+        if e.status_code == 422 and _cekirdek_mi(neden):
             govde = {"detail": e.detail, "hata": hata.hata_karti(neden)}
             return JSONResponse(govde, status_code=422, headers=getattr(e, "headers", None))
         return await http_exception_handler(istek, e)
@@ -853,6 +867,7 @@ def _hata_isleyicileri(app: FastAPI) -> None:
 
     for tur in CEKIRDEK_HATALARI:
         app.add_exception_handler(tur, cekirdek)
+    app.add_exception_handler(ValueError, deger)
     app.add_exception_handler(StarletteHTTPException, http)
     app.add_exception_handler(Exception, ic)
 

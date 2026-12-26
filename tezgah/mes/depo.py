@@ -8,8 +8,9 @@ Bozuk dosya MesBozuk verir ve dosya sessizce sıfırlanmaz. Her durum değişikl
 `degisiklik` numarası alır.
 
 Bağlı iş (tezgah.depo adı) değişince `hazir` iş emri `baglandi`'ya döner (tazele): bayat çıktı verilmez.
-`gonderildi` geçişi SPEC 63 gönderim kaydından gelir (esitle): kayıttaki program özeti iş emrinin dondurulmuş
-program özetiyle eşleşirse.
+`gonderildi` geçişi SPEC 63 gönderim kaydından gelir (esitle). Kayıttaki özet yazılan dosyanındır; dosya
+kontrolör biçiminde olduğundan (satır sonu, `%`, O numarası, PGM adı) dondurulmuş program aynı biçime çevrilip
+karşılaştırılır.
 """
 
 from __future__ import annotations
@@ -65,12 +66,14 @@ class MesDepo:
     kayitlar : mes_id → o mes_id'nin revizyonları (eskiden yeniye); sonuncusu güncel kayıttır
     sayac    : son verilen degisiklik numarası
     dondurulan: mes_id → `hazir` anında dondurulan çıktılar {"program": metin, "foy": html, "takimlar": [...]}
+    gonderilen: gönderim kaydındaki dosya özeti → mes_id (yeni revizyon dondurulanı silse de eşleşme kalır)
     """
 
     yol: Path
     kayitlar: dict[str, list[IsEmriDurumu]] = field(default_factory=dict)
     sayac: int = 0
     dondurulan: dict[str, dict] = field(default_factory=dict)
+    gonderilen: dict[str, str] = field(default_factory=dict)
 
 
 # ---------------------------------------------------------------- saklama
@@ -90,7 +93,7 @@ def yukle(yol: Path = DEPO_YOLU) -> MesDepo:
         if not isinstance(j, dict) or j.get("sema") != SEMA:
             raise ValueError(f"sema {SEMA} bekleniyordu")
         kayitlar = {k: [IsEmriDurumu.model_validate(r) for r in v] for k, v in j["kayitlar"].items()}
-        d = MesDepo(yol, kayitlar, int(j["sayac"]), dict(j["dondurulan"]))
+        d = MesDepo(yol, kayitlar, int(j["sayac"]), dict(j["dondurulan"]), dict(j.get("gonderilen", {})))
     except (OSError, UnicodeDecodeError, ValueError, KeyError, TypeError, AttributeError) as e:
         raise MesBozuk(f"MES iş emri dosyası okunamıyor: {yol} ({e}); dosya değiştirilmedi") from None
     return d
@@ -103,6 +106,7 @@ def kaydet(d: MesDepo) -> None:
         "sayac": d.sayac,
         "kayitlar": {k: [r.model_dump(mode="json") for r in v] for k, v in d.kayitlar.items()},
         "dondurulan": d.dondurulan,
+        "gonderilen": d.gonderilen,
     }
     metin = json.dumps(j, ensure_ascii=False, sort_keys=True, indent=2) + "\n"
     d.yol.parent.mkdir(parents=True, exist_ok=True)
@@ -325,24 +329,66 @@ def _program_ozeti(r: dict) -> str | None:
     return p.get("ozet") if isinstance(p, dict) else None
 
 
+def _dosya_ozeti(metin: str, m, ad: str) -> str:
+    """`metin`, SPEC 63 `gonder` ile `ad` (uzantısız) dosyasına yazılınca dosyanın sha256'sı (SPEC 63 §2)."""
+    from atolye.dnc import dosya_kurali
+
+    k = dosya_kurali(m)
+    satirlar = metin.removesuffix("\n").split("\n")
+    if k.kontrolor == "heidenhain":
+        satirlar = [re.sub(r"(BEGIN|END) PGM \S+ MM", lambda e: f"{e[1]} PGM {ad} MM", s) for s in satirlar]
+    if k.sinirlayici is not None:
+        if satirlar[0] != k.sinirlayici:
+            satirlar.insert(0, k.sinirlayici)
+        if satirlar[-1] != k.sinirlayici:
+            satirlar.append(k.sinirlayici)
+        i = next((i for i, s in enumerate(satirlar) if re.fullmatch(r"O\d+\s*(\(.*\))?", s)), None)
+        if i is not None and re.fullmatch(r"O\d+", ad):  # O numarası dosya adının hane sayısıyla yazılır
+            satirlar[i] = re.sub(r"O\d+", ad, satirlar[i], count=1)
+    return _ozet(k.satir_sonu.join(satirlar) + k.satir_sonu)
+
+
+def _programi_mi(d: MesDepo, mes_id: str, r: dict) -> bool:
+    """Gönderim kaydı satırı iş emrinin şu an dondurulmuş programı mı (ham ya da kontrolör biçiminde)?"""
+    from cam.post import builtin_machines
+
+    if mes_id not in d.dondurulan:
+        return False
+    metin, ozet = d.dondurulan[mes_id]["program"], _program_ozeti(r)
+    if ozet == _ozet(metin):
+        return True
+    p, m = r.get("program"), builtin_machines().get(al(d, mes_id).is_emri.tezgah)
+    if m is None or not isinstance(p, dict) or p.get("lehce") != m.controller:
+        return False
+    return _dosya_ozeti(metin, m, Path(str(p.get("ad", ""))).stem) == ozet
+
+
+def mes_id_bul(d: MesDepo, r: dict) -> str | None:
+    """Gönderim kaydı satırının iş emri; hiçbirinin programı değilse None."""
+    ozet = _program_ozeti(r)
+    if ozet is None:
+        return None
+    if ozet in d.gonderilen:
+        return d.gonderilen[ozet]
+    for mes_id, gecmis in d.kayitlar.items():
+        if any(k.ciktilar is not None and k.ciktilar.program_ozeti == ozet for k in gecmis):
+            return mes_id
+    return next((mes_id for mes_id in d.dondurulan if _programi_mi(d, mes_id, r)), None)
+
+
 def esitle(d: MesDepo, kayit_dosyasi: Path = GONDERIM_KAYDI) -> list[IsEmriDurumu]:
     """SPEC 63 kaydında programı eşleşen hazir iş emirlerini gonderildi yapar; değişenleri döndürür."""
-    gonderilen = {_program_ozeti(r) for r in gonderim_kayitlari(kayit_dosyasi)}
+    kayitlar = gonderim_kayitlari(kayit_dosyasi)
+    yeni = {_program_ozeti(r): i for r in kayitlar if (i := mes_id_bul(d, r)) is not None}
+    if yeni.items() - d.gonderilen.items():
+        d.gonderilen.update(yeni)
+        kaydet(d)
     degisen = []
     for mes_id in list(d.kayitlar):
         k = al(d, mes_id)
-        if k.durum == "hazir" and k.ciktilar.program_ozeti in gonderilen:
+        if k.durum == "hazir" and any(_programi_mi(d, mes_id, r) for r in kayitlar):
             degisen.append(_degistir(d, mes_id, durum="gonderildi"))
     return degisen
-
-
-def mes_id_bul(d: MesDepo, program_ozeti: str | None) -> str | None:
-    """Dondurulmuş program özeti bu olan iş emri (gönderim kaydını iş emrine bağlamak için)."""
-    for mes_id, gecmis in d.kayitlar.items():
-        for k in gecmis:
-            if k.ciktilar is not None and k.ciktilar.program_ozeti == program_ozeti:
-                return mes_id
-    return None
 
 
 def degisenler(d: MesDepo, sonra: int) -> list[IsEmriDurumu]:

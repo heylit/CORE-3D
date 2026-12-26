@@ -136,6 +136,6 @@ def gonderimler(sonra: Annotated[int, Query(ge=0)] = 0) -> list[GonderimKaydi]:
     sonuc = []
     for sira, r in enumerate(kayitlar, start=1):
         if sira > sonra:
-            mes_id = depo.mes_id_bul(d, depo._program_ozeti(r))
+            mes_id = depo.mes_id_bul(d, r)
             sonuc.append(GonderimKaydi.model_validate({**r, "sira": sira, "mes_id": mes_id}))
     return sonuc

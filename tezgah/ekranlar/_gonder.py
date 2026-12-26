@@ -208,12 +208,24 @@ def kayitlar() -> dict:
 # ---------------------------------------------------------------- önizleme ve gönderim
 
 
+def _grbl_boylari(m: MachineProfile, ops: list) -> None:
+    """GRBL'de takım boyu tablosu yoktur. Boyu bilinmeyen birden çok takımla program, ilk takımdan sonra
+    boy farkı kadar yanlış Z'de keser; `post` bilinmeyen boyları birbirine eşit saydığı için burada durur."""
+    boy = {op.tool.id: op.tool.gauge_length for op in ops}
+    if m.controller == "grbl" and len(boy) > 1 and None in boy.values():
+        raise CamError(
+            f"GRBL: işte {len(boy)} takım var ama boyları tanımlı değil. Boy telafisi yazılamadığı için "
+            "ikinci takımdan sonra Z yanlış olurdu; program gönderilmez."
+        )
+
+
 def _hazirla(ad: str, m: MachineProfile, program_no: int) -> Callable[..., dnc.Gonderim]:
     """`ad` işinin programını `m` diliyle üretir; dönen fonksiyon onu `dnc.gonder` ile bir klasöre yazar."""
     if not depo.var_mi(ad):
         raise HTTPException(404, f"Bilinmeyen iş: {ad!r}")
     tanim = depo.al(ad)
     ops = [i.op for i in tanim.islemler]
+    _grbl_boylari(m, ops)
     metin = post(ops, m, setup=tanim.kurulum, program_no=program_no, safe_z=tanim.safe_z)
     # Ö2 programın her hareketini arar: delik işlemi, programı yazan lehçenin açılımıyla verilir.
     d = dialect_for(m)

@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import hashlib
 import importlib.util
+import itertools
 import json
 import os
 import re
@@ -203,8 +204,9 @@ def _mes_satiri(metin: str, m, e: IsEmri) -> str:
     if i is None:
         raise ModelError(f"Program metninde '{post_yorumu}' yorumu yok; MES satırı eklenemedi")
     satirlar.insert(i + 1, satirlar[i].replace(post_yorumu, f"MES {e.mes_id} REV {e.revizyon}"))
-    if m.controller == "heidenhain":  # Klartext satır numaraları 0'dan ardışık
-        satirlar = [re.sub(r"^\d+", str(n), s) if s else s for n, s in enumerate(satirlar)]
+    if m.controller == "heidenhain":  # blok numaraları 0'dan ardışık; devam satırları (Q339) numarasız
+        n = itertools.count()
+        satirlar = [re.sub(r"^\d+", lambda _: str(next(n)), s) for s in satirlar]
     return "\n".join(satirlar)
 
 

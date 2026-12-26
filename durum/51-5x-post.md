@@ -9,7 +9,7 @@ Ayrı bir test oturumu aşağıdaki "Testi olmayan davranışlar" için test yaz
 | Tarih | Geçen | Kalan | Not |
 |---|---|---|---|
 | 2026-10-18 | 0 | K1–K9 | iskelet |
-| 2026-12-26 | K1–K6, K8, K9 | K7 | K7 LinuxCNC `rs274` ister; yerelde atlandı. Tam takımda 3 kırmızı: aşağıdaki açık soru |
+| 2026-12-26 | K1–K6, K8, K9 | K7 | K7 LinuxCNC `rs274` ister; yerelde atlandı. |
 
 Testler ayrı oturumda yazıldı (`ad0bd69`), cherry-pick edildi; kod oturumu test dosyasına dokunmadı.
 
@@ -26,6 +26,7 @@ Testler ayrı oturumda yazıldı (`ad0bd69`), cherry-pick edildi; kod oturumu te
   okuyucu iş sıfırını `IS SIFIRI G54 X Y Z` yorumundan alır, yoksa CamError.
 - Sınırı simetrik olmayan eksende yol sıfıra yakın daldan sığmazsa öbür çözüm dalı denenir (`_dal_sec`).
 - Haas, GRBL ve torna-freze profili → CamError. Kafası dönen tezgâhta `swivel = yok` + yaylı 3+2 → CamError (41).
+- `test_model_ek4` K1 yalnız Ek 4'ten önceki profilleri denetler (kullanıcı onayı 2026-12-26; test commit'i 65427d1).
 
 ## Testi olmayan davranışlar (kod oturumunda yalnız geçici betikle denendi)
 - Üç örnek profille çok op'lu, iki takımlı program (3 eksen + 3+2 + 5): gidiş-dönüş.
@@ -43,6 +44,3 @@ Testler ayrı oturumda yazıldı (`ad0bd69`), cherry-pick edildi; kod oturumu te
 ## Açık sorular
 - `CYCLE800` parametre tablosu Siemens kılavuzunun aslından okunamadı (ağ izni yok); üçüncü taraf kaynakla
   denetlendi.
-- `tests/cam/test_model_ek4.py::test_k1_existing_profiles_load` profil klasöründeki her dosyada `multiaxis is None`
-  ister; SPEC 51 ve `test_post_machine.py` ise `multiaxis`'li üç örnek profil ister. İkisi birlikte sağlanamaz.
-  Öneri: ek4 testi yalnız Ek 4'ten önceki profilleri denetlesin. Kullanıcı kararı ve ayrı test oturumu gerekir.

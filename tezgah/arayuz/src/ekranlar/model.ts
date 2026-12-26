@@ -908,6 +908,7 @@ async function goster(m: ModelJ, J: { rapor: Rapor; hacim: number | null }, k = 
   S.hacim = J.hacim;
   S.k = Math.min(k, m.adimlar.length);
   S.mesaj = null;
+  tutamaklar?.bosalt();
   await agYukle();
   await tutamakYukle();
   panelleriCiz();
@@ -936,7 +937,7 @@ function katiVar(k: number): boolean {
   return m.adimlar.slice(0, k).some((a, i) => a.tur === "ekstruzyon" && !(r && r.adimlar[i]?.hata));
 }
 
-async function agYukle(): Promise<void> {
+async function agYukle(gecerli: () => boolean = () => true): Promise<void> {
   if (!S.model) return;
   if (!katiVar(S.k)) {
     parcaTemizle();
@@ -947,7 +948,7 @@ async function agYukle(): Promise<void> {
   const y = await fetch(`${ON}ag?k=${k}`);
   if (!y.ok) throw new Hata(y.status, (await y.json().catch(() => ({}))).detail ?? `${y.status}`);
   const veri = await y.arrayBuffer();
-  if (k !== S.k) return; // bu arada geçmişte başka yere gidildi
+  if (k !== S.k || !gecerli()) return; // bu arada geçmişte başka yere gidildi
   if (!K) return;
   agKur(veri);
   K.sahne.ciz();
@@ -956,6 +957,7 @@ async function agYukle(): Promise<void> {
 async function gecmiseGit(k: number): Promise<void> {
   if (!S.model) return;
   S.k = Math.max(0, Math.min(S.model.adimlar.length, k));
+  tutamaklar?.bosalt();
   panelleriCiz();
   await agYukle();
   await tutamakYukle();

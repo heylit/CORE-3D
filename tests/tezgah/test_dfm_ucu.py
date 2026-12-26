@@ -22,7 +22,7 @@ pytest.importorskip("httpx")
 
 from atolye.dfm import DERECELER, TURLER  # noqa: E402
 from tezgah.ekranlar import sekme_mi  # noqa: E402
-from tezgah.modelleme import ornek_model  # noqa: E402
+from tezgah.modelleme import insa, ornek_model  # noqa: E402
 
 occt = pytest.mark.occt
 
@@ -140,7 +140,12 @@ def test_yuzler_model_yuz_ucuyla_acilir():
     c = _istemci()
     yuzler = sorted({i for b in _rapor(c)["bulgular"] for i in b["yuzler"]})
     assert yuzler  # en az bir bulgu bir yüze bağlı
+    p, _ = insa(ornek_model())
+    silindirik = {f.index for f in p.cylindrical_faces()}
+    assert set(yuzler) <= {f.index for f in p.planar_faces()} | silindirik  # yüz modelde var
     for i in yuzler:
+        if i in silindirik:  # delik yüzü: yuz/{index} yalnız düzlemsel yüzü açar (SPEC 26)
+            continue
         y = c.get(f"/api/ekran/model/yuz/{i}")
         assert y.status_code == 200, (i, y.text)
 

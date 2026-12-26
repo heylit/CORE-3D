@@ -45,6 +45,8 @@ def istemci():
         for k in list(sys.modules):
             if k.startswith("tezgah.ekranlar.") and k not in onceki:
                 del sys.modules[k]
+                # Paketin özniteliği de kalkar: yoksa `from tezgah.ekranlar import x` silinen modülü verir
+                vars(sys.modules["tezgah.ekranlar"]).pop(k.rpartition(".")[2], None)
         importlib.invalidate_caches()
 
 

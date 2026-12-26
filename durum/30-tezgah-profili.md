@@ -59,5 +59,5 @@ SPEC dosyasının "Açık sorular" / "Varsayımlar" bölümüne bakınız.
 
 ## GRBL takım boyu telafisi (2026-12-26)
 - `post(..., length_offsets=)` GRBL'de `plan()`'a geçer (`G43.1 Z<ΔL>`); diğer dillerde CamError kalır.
-- Açık: `length_offsets` verilmeden farklı boylu takımlarla yazılan GRBL programı henüz hata vermiyor. Hata eklenince
-  `tests/uctan_uca/test_h15_post.py` (GRBL) düşüyor; test değişikliği kullanıcı onayı bekliyor.
+- `length_offsets` verilmez ve takımların ölçü boyu farklıysa GRBL'de CamError (ikinci takım ΔL kadar yanlış Z'de keserdi).
+  Hiçbir takımın boyu bilinmiyorsa hata yoktur; denetim yalnız bilinen farkı yakalar.

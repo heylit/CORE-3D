@@ -31,7 +31,7 @@ def test_broken_input_raises_core_error(d: Durum, tmp_path):
     )
     metin = str(e)
     if d.model_py:
-        return  # Karar 4: mesaj model.py'de; nesne ve biçim test_mesaj_bicimi'nde (xfail)
+        return  # Karar 4: mesaj model.py'de; nesne ve biçim test_mesaj_bicimi'nde
     assert "nan" not in re.findall(r"[a-z]+", metin.lower()), f"durum {d.kimlik}: mesajda nan: {metin}"
     for parca in d.nesne:
         assert parca in metin, f"durum {d.kimlik}: mesajda {parca!r} yok: {metin}"

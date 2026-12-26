@@ -18,7 +18,7 @@ from __future__ import annotations
 from cam.gcode.cycles import DrillOp
 from cam.gcode.dialect import GRBL, HAAS, Dialect
 from cam.gcode.modal import ModalState, fmt, snap
-from cam.gcode.writer import _ofsetler, _stok_ustu, _yazilabilir, _z_kesme, cevrim_op
+from cam.gcode.writer import _ofsetler, _stok_ustu, _yazilabilir, _z_kesme, cevrim_op, yarim_yaylar
 from cam.model import ARCS, CamError, Move, MoveType, Toolpath
 from cam.post.blocks import (
     Arc,
@@ -139,9 +139,19 @@ class _Planner:
         return cross > 0 if m.type is MoveType.ARC_CCW else cross < 0
 
     def move(self, m: Move) -> None:
-        """Tek hareket bloğu: değişen eksenler, yayda I J, değişen F."""
+        """Bir model hareketi: değişen eksenler, yayda I J, değişen F; GRBL'de tam daire iki yarım yay."""
         if m.type in ARCS and self.tiny_arc(m):
             m = Move(MoveType.LINEAR, m.end, m.feed)  # kiriş ≤ 2ε: G1 yeterli
+        if m.type in ARCS and not self.d.full_circle:
+            x, y, _ = self.changed_axes(m.end)
+            if x is None and y is None:
+                for yarim in yarim_yaylar(self.p_true, m, self.d.decimals):
+                    self.add_move(yarim)
+                return
+        self.add_move(m)
+
+    def add_move(self, m: Move) -> None:
+        """Hareketin tek bloğu (bölme ve G1 kararı `move`'da verilmiştir)."""
         x, y, z = self.changed_axes(m.end)
         if m.type in ARCS:
             x0, y0, _ = self.state.pos

@@ -1,9 +1,10 @@
 // SPEC 24 — freze ekranı (A3: main.ts'deki freze'ye özgü kod). İş yığını, müfettiş, G-code / kanıt
 // sekmeleri, HUD, oynatma ve komutlar. Sahneye yalnız "freze" katmanına çizer.
 
-import { SunucuHatasi, isAl, isListesi, noktalarAl, parametreGonder, simAl } from "../api";
+import "./freze.css";
+import { SunucuHatasi, isAl, noktalarAl, parametreGonder, simAl } from "../api";
 import { hareketSatir, satirUcNoktasi } from "../gcode";
-import { GcodePaneli, PARAMETRE, islemRengi, kanitlarCiz, mufettisCiz, sayi, solCiz } from "../paneller";
+import { GcodePaneli, type IsSatiri, PARAMETRE, isAdi, islemRengi, kanitlarCiz, mufettisCiz, sayi, solCiz } from "../paneller";
 import type { Katman } from "../sahne";
 import { sureYaz } from "../serit";
 import type { Is, Nokta3, Noktalar, SimVeri } from "../tipler";
@@ -17,6 +18,7 @@ const HIZLAR = [1, 5, 20, 60];
 
 interface Durum {
   ad: string;
+  isler: IsSatiri[];
   is?: Is;
   nk?: Noktalar;
   sim: SimVeri | null;
@@ -36,10 +38,14 @@ interface Durum {
   mesgul: boolean;
   /** Sunucunun kabul ettiği, sahnesi henüz yüklenmekte olan iş (kanca bunu raporlar). */
   gelenIs: Is | null;
+  /** Hesap sürerken gelen parametre değişiklikleri (işlem:anahtar → son değer); sırayla uygulanır. */
+  bekleyen: Map<string, { islem: number; anahtar: string; deger: number }>;
+  simHatasi: string | null;
 }
 
 const D: Durum = {
   ad: "",
+  isler: [],
   sim: null,
   hareketSatiri: new Int32Array(0),
   renkler: [],
@@ -56,6 +62,8 @@ const D: Durum = {
   hazir: false,
   mesgul: false,
   gelenIs: null,
+  bekleyen: new Map(),
+  simHatasi: null,
 };
 
 let K: Kabuk | null = null;
@@ -70,11 +78,44 @@ function kabuk(): Kabuk {
 
 // --------------------------------------------------------------------- yükleme
 
+let yukleme = 0; // yarışan yüklemelerde yalnız sonuncusu ekrana gelir
+
+async function isleriCek(): Promise<void> {
+  D.isler = (await kabuk().api.getJson<{ isler: IsSatiri[] }>("isler")).isler;
+  if (!D.isler.length) throw new Error("Sunucuda iş yok");
+}
+
+function hataMetni(e: unknown): string {
+  return e instanceof Error ? e.message : String(e);
+}
+
 async function yukle(ad: string, kameraKoru = false, hazirIs?: Is): Promise<void> {
+  const no = ++yukleme;
   D.mesgul = true;
-  const [is, nk, sim] = await Promise.all([hazirIs ?? isAl(ad), noktalarAl(ad), simAl(ad).catch(() => null)]);
-  if (!K) return; // yükleme sürerken ekran kapandı
-  if (ad !== D.ad) D.t = 0;
+  let simHatasi: string | null = null;
+  let is: Is, nk: Noktalar, sim: SimVeri | null;
+  try {
+    [is, nk, sim] = await Promise.all([
+      hazirIs ?? isAl(ad),
+      noktalarAl(ad),
+      simAl(ad).catch((e) => {
+        simHatasi = hataMetni(e);
+        return null;
+      }),
+    ]);
+  } catch (e) {
+    if (no === yukleme) D.mesgul = false;
+    throw e;
+  }
+  if (!K || no !== yukleme) return; // yükleme sürerken ekran kapandı ya da başka iş istendi
+  D.simHatasi = simHatasi;
+  if (ad !== D.ad) {
+    D.t = 0;
+    D.secili = 0;
+    D.fark = null;
+    D.hata = null;
+    D.bekleyen.clear();
+  }
   D.ad = ad;
   D.is = is;
   D.nk = nk;
@@ -86,14 +127,34 @@ async function yukle(ad: string, kameraKoru = false, hazirIs?: Is): Promise<void
   K.sahne.isKur(is, nk, sim, D.renkler, kameraKoru);
   const hatalar = is.kontroller.filter((k) => k.durum === "hata").map((k) => kontrolNoktasi(k.aciklama));
   K.serit.kur(is, nk, D.renkler, hatalar.filter((k): k is number => k !== null));
-  gcode!.kur(is);
+  if (D.sekme === "gcode") gcode!.kur(is);
+  else kanitlarCiz($("#bolme"), is.kontroller);
+  D.mesgul = false;
   panelleriCiz();
   guncelle(true);
   const uyari = is.kontroller.filter((k) => k.durum !== "tamam").length;
   K.rozet(AD, uyari ? `${uyari} uyarı` : null);
   D.gelenIs = null;
-  D.mesgul = false;
   D.hazir = true;
+}
+
+/** Başka işe geçer; açılamazsa eskisi ekranda kalır ve nedeni yazılır. */
+async function isDegistir(ad: string): Promise<void> {
+  if (ad === D.ad) return;
+  try {
+    oynat(false);
+    if (!D.isler.some((i) => i.ad === ad)) await isleriCek();
+    if (!D.isler.some((i) => i.ad === ad)) throw new Error(`İş bulunamadı: ${ad}`);
+    await yukle(ad);
+  } catch (e) {
+    D.hata = hataMetni(e);
+    if (K && D.is) panelleriCiz();
+  }
+}
+
+/** Açık işin "isler" bölümündeki sırası; null: parametreleri buradan değiştirilemez. */
+function ornekSirasi(): number | null {
+  return D.isler.find((i) => i.ad === D.ad)?.ornek ?? null;
 }
 
 function kontrolNoktasi(aciklama: string): number | null {
@@ -105,10 +166,27 @@ function kontrolNoktasi(aciklama: string): number | null {
 
 function panelleriCiz(): void {
   const is = D.is!;
-  solCiz($("#sol"), is, D.nk!, D.secili, D.fark, islemSec);
-  mufettisCiz($("#mufettis"), is, D.secili, D.hata, parametreDegistir);
+  solCiz(
+    $("#sol"),
+    D.isler,
+    (ad) => kabuk().git(`#/${AD}?is=${encodeURIComponent(ad)}`),
+    is,
+    D.nk!,
+    D.secili,
+    D.fark,
+    islemSec,
+  );
+  mufettisYenile();
   sekmeleriCiz();
   hudCiz();
+}
+
+function mufettisYenile(): void {
+  const kilit =
+    ornekSirasi() === null
+      ? "Bu iş Model ekranındaki parçadan üretildi. Kesme değerleri otomatik seçildi ve burada değiştirilemez; parçayı Model ekranında değiştirip yeniden gönderin."
+      : null;
+  mufettisCiz($("#mufettis"), D.is!, D.secili, D.hata, parametreDegistir, kilit, D.mesgul);
 }
 
 function sekmeleriCiz(): void {
@@ -133,7 +211,7 @@ function sekmeSec(sekme: Durum["sekme"]): void {
 function hudCiz(): void {
   const is = D.is!;
   const isl = is.islemler[D.secili];
-  $("#hudBaslik").innerHTML = `<b>${isl ? isl.ad : is.ad}</b><span>${is.ad} · ${is.kurulum.malzeme} · ${is.kurulum.wcs}</span>`;
+  $("#hudBaslik").innerHTML = `<b>${isl ? isl.ad : is.ad}</b><span>${isAdi(D.isler.find((i) => i.ad === is.ad) ?? { ad: is.ad, ornek: 0 })} · ${is.kurulum.malzeme} · ${is.kurulum.wcs}</span>`;
   const katmanlar: [Katman, string][] = [
     ["islem", "İşlem"],
     ["yuk", "Takım yükü"],
@@ -144,10 +222,20 @@ function hudCiz(): void {
   $("#hudKatman")
     .querySelectorAll<HTMLButtonElement>("button")
     .forEach((b) => b.addEventListener("click", () => katmanSec(b.dataset.katman as Katman)));
-  const hatalar = is.kontroller.filter((k) => k.durum === "hata");
-  $("#hudUyari").innerHTML = hatalar.length
-    ? hatalar.map((k) => `<div class="uyari-kutu hata"><b>${k.baslik}</b>${k.aciklama}</div>`).join("")
+  const sorun = is.kontroller.filter((k) => k.durum !== "tamam");
+  const kutular = sorun.map((k) => `<div class="uyari-kutu ${k.durum}"><b>${k.baslik}</b>${k.aciklama}</div>`);
+  const uyari = $("#hudUyari");
+  uyari.innerHTML = kutular.length
+    ? kutular.join("")
     : `<div class="uyari-kutu tamam"><b>Kanıtlar tamam</b>${is.kontroller.length} kontrol, ihlal yok</div>`;
+  if (D.simHatasi !== null) {
+    const d = document.createElement("div");
+    d.className = "uyari-kutu uyari";
+    const b = document.createElement("b");
+    b.textContent = "Talaş simülasyonu gösterilemiyor";
+    d.append(b, D.simHatasi);
+    uyari.prepend(d);
+  }
 }
 
 function katmanSec(k: Katman): void {
@@ -186,7 +274,7 @@ function guncelle(zorla = false): void {
   const F = hk >= 0 ? is.hareketler[hk].F : null;
   $("#hudDro").innerHTML = `<div class="dro" data-test="dro">
     <div><i>X</i><span>${sayi(p[0])}</span></div><div><i>Y</i><span>${sayi(p[1])}</span></div><div><i>Z</i><span>${sayi(p[2])}</span></div>
-    <div class="alt">${satir >= 0 ? `N${satir + 1}` : "—"} · ${F === null ? "G0 hızlı" : `F${F}`} · T${is.islemler[islem]?.takim.T ?? "-"}</div></div>`;
+    <div class="alt">${satir >= 0 ? `satır ${satir + 1}` : "—"} · ${F === null ? "G0 hızlı" : `F${F}`} · T${is.islemler[islem]?.takim.T ?? "-"}</div></div>`;
   $("#saat").innerHTML = `${sureYaz(D.t)} <span>/ ${sureYaz(is.sure.toplam)}</span>`;
 }
 
@@ -232,10 +320,21 @@ function satiraGit(satir: number): void {
 }
 
 async function parametreDegistir(anahtar: string, deger: number): Promise<void> {
-  if (D.mesgul) return;
+  const istek = { islem: D.secili, anahtar, deger };
+  D.bekleyen.set(`${istek.islem}:${anahtar}`, istek);
+  if (D.mesgul) return; // süren hesap bitince uygulanır
+  while (K && D.bekleyen.size) {
+    const [kimlik, siradaki] = D.bekleyen.entries().next().value!;
+    D.bekleyen.delete(kimlik);
+    await parametreUygula(siradaki.islem, siradaki.anahtar, siradaki.deger);
+  }
+}
+
+async function parametreUygula(islem: number, anahtar: string, deger: number): Promise<void> {
   D.mesgul = true;
+  const bekle = window.setTimeout(() => K && D.mesgul && mufettisYenile(), 250); // kısa hesapta yazı titremesin
   try {
-    const y = await parametreGonder(D.ad, D.secili, anahtar, deger);
+    const y = await parametreGonder(D.ad, islem, anahtar, deger);
     D.fark = y.sure_farki;
     D.hata = null;
     D.gelenIs = y.is;
@@ -244,8 +343,64 @@ async function parametreDegistir(anahtar: string, deger: number): Promise<void> 
     D.hata = e instanceof SunucuHatasi ? e.message : String(e);
     D.gelenIs = null;
     D.mesgul = false;
-    if (K && D.is) mufettisCiz($("#mufettis"), D.is, D.secili, D.hata, parametreDegistir);
+    if (K && D.is) mufettisYenile();
+  } finally {
+    window.clearTimeout(bekle);
   }
+}
+
+// --------------------------------------------------------------------- G-code dosyası
+
+function gcodeMetni(is: Is): string {
+  return `${is.gcode.map((s) => s.metin).join("\n")}\n`;
+}
+
+/** G-code listesinin üstündeki indir / kopyala çubuğu. */
+function gcodeCubugu(is: Is): HTMLElement {
+  const kap = document.createElement("div");
+  kap.className = "gc-arac";
+  const hatali = is.kontroller.filter((k) => k.durum === "hata");
+  const not = document.createElement("p");
+  const varsayilan = hatali.length
+    ? `Kanıtlarda ${hatali.length} hata var: ${hatali.map((k) => k.baslik).join(", ")}. Program tezgâha hazır değil.`
+    : "Tezgâhta ilk çalıştırmayı parça üstünde, havada ve tek satır kipinde yapın.";
+  not.textContent = varsayilan;
+  not.classList.toggle("hata", hatali.length > 0);
+  not.setAttribute("aria-live", "polite");
+  const dugme = (metin: string, testid: string, f: () => void) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "dugme";
+    b.textContent = metin;
+    b.dataset.testid = testid;
+    b.addEventListener("click", f);
+    return b;
+  };
+  let onay = false; // hatalı program için ikinci tıklama
+  const indir = dugme("İndir (.nc)", "gcode-indir", () => {
+    if (hatali.length && !onay) {
+      onay = true;
+      indir.textContent = "Yine de indir";
+      return;
+    }
+    const adres = URL.createObjectURL(new Blob([gcodeMetni(is)], { type: "text/plain" }));
+    const a = document.createElement("a");
+    a.href = adres;
+    a.download = `${is.ad}.nc`;
+    a.click();
+    window.setTimeout(() => URL.revokeObjectURL(adres), 1000);
+  });
+  const kopyala = dugme("Kopyala", "gcode-kopyala", async () => {
+    try {
+      await navigator.clipboard.writeText(gcodeMetni(is));
+      kopyala.textContent = "Kopyalandı";
+    } catch {
+      kopyala.textContent = "Kopyalanamadı";
+    }
+    window.setTimeout(() => (kopyala.textContent = "Kopyala"), 2000);
+  });
+  kap.append(indir, kopyala, not);
+  return kap;
 }
 
 const OYNAT_SVG = `<svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M4 2.5v11l9-5.5z"/></svg>`;
@@ -322,7 +477,8 @@ function komutlar(): Komut[] {
   const is = D.is;
   if (!is) return [];
   const isl = is.islemler[D.secili];
-  const parametre: Komut[] = isl
+  const ornek = ornekSirasi();
+  const parametre: Komut[] = isl && ornek !== null
     ? Object.keys(isl.parametreler)
         .filter((a) => a in ESANLAMLI)
         .map((a) => ({
@@ -332,12 +488,20 @@ function komutlar(): Komut[] {
           desen: `${ESANLAMLI[a][0]} <sayı>`,
           calistir: (sayi?: number) => (sayi === undefined ? undefined : parametreDegistir(a, sayi)),
           yama: (sayi: number) => [
-            { bolum: "isler", isaretci: `/ornekler/0/parametreler/${D.secili}/${a}`, deger: sayi },
+            { bolum: "isler", isaretci: `/ornekler/${ornek}/parametreler/${D.secili}/${a}`, deger: sayi },
           ],
         }))
     : [];
   return [
     ...parametre,
+    ...D.isler
+      .filter((i) => i.ad !== D.ad)
+      .map((i) => ({
+        kimlik: `freze.is.${i.ad}`,
+        baslik: `İş aç: ${isAdi(i)}`,
+        anahtar_kelimeler: [i.ad],
+        calistir: () => kabuk().git(`#/${AD}?is=${encodeURIComponent(i.ad)}`),
+      })),
     { kimlik: "freze.oynat", baslik: D.oynuyor ? "Duraklat" : "Oynat", anahtar_kelimeler: ["boşluk"], calistir: () => oynat(!D.oynuyor) },
     { kimlik: "freze.basa", baslik: "Başa dön", anahtar_kelimeler: ["home"], calistir: () => zamanAyarla(0, true) },
     { kimlik: "freze.sona", baslik: "Sona git", anahtar_kelimeler: ["end", "son yüzey"], calistir: () => zamanAyarla(is.sure.toplam, true) },
@@ -360,6 +524,12 @@ function secimIs(secim?: string): string | null {
   return secim ? new URLSearchParams(secim).get("is") : null;
 }
 
+/** İstenen iş, yoksa son açık iş, yoksa listenin ilki. */
+function acilacakIs(istenen: string | null): string {
+  const var_ = (ad: string | null) => ad !== null && D.isler.some((i) => i.ad === ad);
+  return var_(istenen) ? istenen! : var_(D.ad) ? D.ad : D.isler[0].ad;
+}
+
 const freze: EkranModulu = {
   ad: AD,
   baslik: "Freze",
@@ -368,7 +538,7 @@ const freze: EkranModulu = {
   async ac(_alan: HTMLElement, k: Kabuk, secim?: string): Promise<void> {
     K = k;
     D.hazir = false;
-    gcode ??= new GcodePaneli($("#bolme"), satirUstunde, satiraGit);
+    gcode ??= new GcodePaneli($("#bolme"), satirUstunde, satiraGit, gcodeCubugu);
     k.sahne.isKatmani(k.sahne.katman(AD));
     k.sahne.renkKatmani(D.katman);
     k.serit.dinle((t) => zamanAyarla(t, true));
@@ -389,10 +559,9 @@ const freze: EkranModulu = {
     oynat(false);
     dinle($("#oynat"), "click", () => oynat(!D.oynuyor));
     dinle(document, "keydown", (e) => tus(e as KeyboardEvent));
-    const isler = await isListesi();
-    if (!isler.length) throw new Error("Sunucuda iş yok");
-    const istenen = secimIs(secim);
-    await yukle(istenen && isler.includes(istenen) ? istenen : D.ad && isler.includes(D.ad) ? D.ad : isler[0]);
+    await isleriCek();
+    if (!K) return;
+    await yukle(acilacakIs(secimIs(secim)));
   },
 
   kapat(): void {
@@ -405,18 +574,25 @@ const freze: EkranModulu = {
     }
     K = null;
     D.hazir = false;
+    D.mesgul = false;
+    D.bekleyen.clear();
+    yukleme++;
     onceki = null;
   },
 
   async tazele(): Promise<void> {
-    if (K && D.ad) await yukle(D.ad, true);
+    if (!K || !D.ad) return;
+    await isleriCek();
+    const ad = acilacakIs(null);
+    await yukle(ad, ad === D.ad);
   },
 
   komutlar,
 
   sec(oge: string): void {
     const i = Number(oge);
-    if (D.is && Number.isInteger(i) && i >= 0 && i < D.is.islemler.length) islemSec(i);
+    if (D.isler.some((x) => x.ad === oge) || !Number.isInteger(i)) void isDegistir(oge);
+    else if (D.is && Number.isInteger(i) && i >= 0 && i < D.is.islemler.length) islemSec(i);
   },
 
   kare(t: number): void {

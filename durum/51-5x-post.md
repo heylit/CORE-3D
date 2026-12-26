@@ -3,15 +3,22 @@
 Dal: `claude/project-thread-vlfay8` (iskelet: `claude/project-thread-t2yott`, PR #151) · Oturum: bulut
 
 ## Sıradaki adım
-Ayrı bir test oturumu aşağıdaki "Testi olmayan davranışlar" için test yazmalı; sonra gerçek tezgâhta kuru koşu.
+K7 testinin hız beklentisi düzeltilmeli (kullanıcı onayı + ayrı test oturumu); sonra gerçek tezgâhta kuru koşu.
 
 ## Test durumu
 | Tarih | Geçen | Kalan | Not |
 |---|---|---|---|
 | 2026-10-18 | 0 | K1–K9 | iskelet |
-| 2026-12-26 | K1–K6, K8, K9 | K7 | K7 LinuxCNC `rs274` ister; yerelde atlandı. |
+| 2026-12-26 | K1–K6, K8, K9 | K7 | K7'nin beklentisi `rs274` davranışına uymuyor (aşağıda). |
 
-Testler ayrı oturumda yazıldı (`ad0bd69`), cherry-pick edildi; kod oturumu test dosyasına dokunmadı.
+Testler ayrı oturumda yazıldı (`ad0bd69`, `65427d1`, `1f5b35c`), cherry-pick edildi; kod oturumu test dosyasına dokunmadı.
+
+### K7 ve LinuxCNC 2.9.9 (yerelde kaynaktan derlendi)
+- Test G93 hareketlerini `SET_FEED_MODE(…, 1)` ile arar; LinuxCNC G93'te de 0 yazar, 1 yalnız G95'tir.
+  Bu yüzden 0 hareket bulur ve düşer.
+- Test kanonik F'nin yazılan F ile aynı olmasını ister; LinuxCNC `F · yol boyu` yazar (XYZ boyu, XYZ durursa açı).
+- Geçici betikle 65 + 118 hareket karşılaştırıldı: XYZ ≤ 0,0005 mm, döner ≤ 0,0005° (yazılan ondalık),
+  hız `F · yol boyu` ile göreli 5e-6 içinde.
 
 ## Kararlar ve varsayımlar
 - SPEC metni taslaktan alındı; açık sorular "Kararlar" bölümüne öneriyle işlendi (CYCLE800 güncel 840D sl,
@@ -28,11 +35,6 @@ Testler ayrı oturumda yazıldı (`ad0bd69`), cherry-pick edildi; kod oturumu te
 - Haas, GRBL ve torna-freze profili → CamError. Kafası dönen tezgâhta `swivel = yok` + yaylı 3+2 → CamError (41).
 - `test_model_ek4` K1 yalnız Ek 4'ten önceki profilleri denetler (kullanıcı onayı 2026-12-26; test commit'i 65427d1).
 
-## Testi olmayan davranışlar (kod oturumunda yalnız geçici betikle denendi)
-- Üç örnek profille çok op'lu, iki takımlı program (3 eksen + 3+2 + 5): gidiş-dönüş.
-- Sıfırdan farklı iş sıfırı ve `gauge`; `swivel = yok` gidiş-dönüşü (yaylar dahil).
-- Güvenli düzlem, geri çekme sırası, `M0` durağı, `_dal_sec`, doğrusal kurs denetimi.
-
 ## Tezgâhta doğrulanacaklar (hiçbiri doğrulanmadı; profiller `verified: false`)
 1. Döner eksenlerin artı yönü ve pivotlar profildeki `u` / `pivot` ile aynı mı (elle +10° döndürüp bakın).
 2. Sinumerik: döngü sürümü, `_TC` veri kaydı adı, `_A` ilk dönüş (Z) mü, `_DIR` hangi eksene bakıyor.
@@ -40,6 +42,7 @@ Testler ayrı oturumda yazıldı (`ad0bd69`), cherry-pick edildi; kod oturumu te
 3. Fanuc: `G43.4` koordinatları iş parçasıyla dönüyor mu (parametre), `G49` tek başına eksen oynatıyor mu.
 4. Heidenhain: `SEQ` ana ekseni, `M140 MB MAX` ve `TRANS DATUM` davranışı.
 5. Önce takımsız, sonra havada, tek blok ve düşük hızlı ilerlemeyle kuru koşu.
+6. Fanuc / Sinumerik TCP kapalı: programa yazılan iş sıfırı `origin − gauge`'dur; ekrandaki G54 ile karşılaştırın.
 
 ## Açık sorular
 - `CYCLE800` parametre tablosu Siemens kılavuzunun aslından okunamadı (ağ izni yok); üçüncü taraf kaynakla

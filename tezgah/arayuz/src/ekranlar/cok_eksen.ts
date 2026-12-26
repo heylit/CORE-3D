@@ -5,6 +5,7 @@
 // burada yalnız iki sunucu noktası arasında görsel ara değer (cok_eksen_yardim.ts) yapılır.
 
 import * as THREE from "three";
+import { sureYaz } from "../serit";
 import type { Kontrol } from "../tipler";
 import {
   type Olay,
@@ -16,17 +17,26 @@ import {
   pozlarCoz,
   zamandanIndeks,
 } from "./cok_eksen_yardim";
+import "./cok_eksen.css";
 import type { EkranModulu, Kabuk, Komut } from "./tip";
 
 const AD = "cok_eksen";
 const SEMA = 1;
 const HIZLAR = [1, 5, 20];
+const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector<T>(s)!;
+/** Yerleşik örneklerin görünen adları; bilinmeyen ad olduğu gibi yazılır. */
+const ORNEK_ADI: Record<string, string> = {
+  egik_yuz_3arti2: "Eğik yüz (3+2)",
+  kubbe_5eksen: "Kubbe (5 eksen)",
+  kubbe_carpisma: "Kubbe, çarpışma örneği",
+};
+const okunur = (ad: string) => ORNEK_ADI[ad] ?? ad.replace(/_/g, " ");
 const PARAMETRELER: [string, string, string][] = [
-  ["lead", "Lead", "°"],
-  ["tilt", "Tilt", "°"],
+  ["lead", "Öne yatırma (lead)", "°"],
+  ["tilt", "Yana yatırma (tilt)", "°"],
   ["tol_p", "Konum toleransı", "mm"],
   ["tol_a", "Açı toleransı", "°"],
-  ["L", "Takım boyu L", "mm"],
+  ["L", "Takım boyu", "mm"],
   ["clearance", "Güvenlik payı", "mm"],
 ];
 
@@ -218,35 +228,11 @@ let K: Kabuk | null = null;
 let alan: HTMLElement | null = null;
 let kok: THREE.Group | null = null;
 let onceki: number | null = null;
+let eklemTuval: HTMLCanvasElement | null = null; // alt şeritteki eklem grafiği
+let yukleme = 0; // yarışan yüklemelerde yalnız sonuncusu ekrana gelir
 const temizlik: (() => void)[] = [];
 const govdeler: THREE.Mesh[] = [];
 const parcaGrubu = new THREE.Group(); // yol, TCP kapalı yol, dexel: WCS'de çizilir, is_parcasi pozuyla taşınır
-/** Ekranın biçimi (ekran açıkken belgeye eklenir, kapanınca kalkar). */
-const BICIM = `
-.ce-sol { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px 18px; min-width: 0; }
-.ce-sol h3 { margin: 6px 0 0; font: 600 11px var(--govde); letter-spacing: .14em; text-transform: uppercase; color: var(--soluk); }
-.ce-baslik { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
-.ce-baslik b { font: 800 20px/1.1 var(--baslik); overflow-wrap: anywhere; }
-.ce-baslik span { color: var(--soluk); font-size: 12px; white-space: nowrap; }
-.ce-sol select, .ce-param input { width: 100%; min-width: 0; background: var(--zemin); border: 1px solid var(--cizgi); border-radius: 6px; padding: 5px 8px; font: 13px var(--mono); }
-.ce-eylem { display: flex; flex-wrap: wrap; gap: 4px; }
-.ce-eylem button { border: 1px solid var(--cizgi); background: var(--panel-2); border-radius: 6px; padding: 5px 9px; cursor: pointer; font-weight: 600; }
-.ce-eylem button[aria-pressed="true"] { border-color: var(--pirinc); }
-.ce-serit, .ce-sapma-serit { width: 100%; display: block; background: var(--zemin); border: 1px solid var(--cizgi); border-radius: 6px; cursor: pointer; }
-.ce-olaylar { display: flex; flex-direction: column; gap: 3px; max-height: 150px; overflow: auto; font-size: 12px; color: var(--soluk); }
-.ce-olaylar button { text-align: left; border: 1px solid var(--cizgi); background: transparent; border-radius: 5px; padding: 3px 7px; cursor: pointer; font: 12px var(--mono); }
-.ce-olaylar button.tezgah_carpma { box-shadow: inset 3px 0 0 var(--hata); }
-.ce-olaylar button.eksen_siniri { box-shadow: inset 3px 0 0 var(--pirinc); }
-.ce-param { display: flex; flex-direction: column; gap: 4px; }
-.ce-param label { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); align-items: center; gap: 8px; font-size: 12.5px; color: var(--soluk); }
-.ce-sapma { font: 12px var(--mono); color: var(--soluk); }
-.ce-etiket { margin-left: 6px; padding: 1px 6px; border: 1px solid var(--cizgi); border-radius: 4px; letter-spacing: 0; text-transform: none; }
-.ce-eklem { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px 10px; font: 13px var(--mono); padding: 8px 10px; border: 1px solid var(--cizgi); border-radius: 8px; }
-.ce-eklem div { display: flex; gap: 6px; min-width: 0; }
-.ce-eklem i { color: var(--pirinc); font-style: normal; }
-.ce-eklem .alt { grid-column: 1 / -1; color: var(--soluk); font-size: 12px; }
-`;
-
 const RENK: Record<string, number> = { is_mili: 0xc9a227, is_parcasi: 0x6fa8dc, taban: 0x5b6470 };
 
 function kabuk(): Kabuk {
@@ -256,19 +242,42 @@ function kabuk(): Kabuk {
 
 // --------------------------------------------------------------------- yükleme
 
+/** Sunucudan bir şey beklenirken panel kilitlenir; hata panelde yazılır. */
+async function calis(metin: string, f: () => Promise<unknown>): Promise<void> {
+  if (D.mesgul) return;
+  D.mesgul = true;
+  D.hata = null;
+  const durum = alan?.querySelector<HTMLElement>('[data-ce="durum"]');
+  if (durum) durum.textContent = metin;
+  alan?.querySelectorAll<HTMLButtonElement | HTMLInputElement | HTMLSelectElement>("button, input, select").forEach((b) => (b.disabled = true));
+  try {
+    await f();
+  } catch (e) {
+    D.hata = e instanceof Error ? e.message : String(e);
+  } finally {
+    D.mesgul = false;
+    if (K && D.J) {
+      panelCiz();
+      guncelle();
+    }
+  }
+}
+
 async function yukle(ad: string, J?: CokEksen): Promise<void> {
   const k = kabuk();
-  D.mesgul = true;
+  const no = ++yukleme;
   const [j, nb, pb, sb] = await Promise.all([
     J ?? k.api.getJson<CokEksen>(ad),
     k.api.getIkili(`${ad}/noktalar`),
     k.api.getIkili(`${ad}/pozlar`),
     k.api.getIkili(`${ad}/sapma`),
   ]);
-  if (!K) return;
+  if (!K || no !== yukleme) return;
   const geo = await Promise.all(j.tezgah.govdeler.map((g) => k.api.getIkili(`${ad}/govde/${g.ad}`)));
   const dexel = j.sim ? await k.api.getIkili(`${ad}/dexel`).catch(() => null) : null;
-  if (!K) return;
+  if (!K || no !== yukleme) return;
+  const yeniIs = ad !== D.ad || !D.hazir;
+  if (ad !== D.ad) D.t = 0;
   D.ad = ad;
   D.J = j;
   D.nk = noktalarCoz(nb);
@@ -276,13 +285,12 @@ async function yukle(ad: string, J?: CokEksen): Promise<void> {
   D.sp = sapmaCoz(sb);
   D.t = Math.min(D.t, D.nk.zaman[D.nk.n - 1]);
   D.secili = null;
-  sahneKur(geo, dexel);
+  sahneKur(geo, dexel, yeniIs);
   panelCiz();
   k.kanitlar(j.kontroller);
   const hata = j.kontroller.filter((c) => c.durum === "hata").length;
   k.rozet(AD, hata ? `${hata} hata` : null);
   guncelle();
-  D.mesgul = false;
   D.hazir = true;
 }
 
@@ -308,7 +316,7 @@ function cizgi(P: ArrayLike<number>, renk: number, kesik = false): THREE.Line {
   return l;
 }
 
-function sahneKur(geo: ArrayBuffer[], dexel: ArrayBuffer | null): void {
+function sahneKur(geo: ArrayBuffer[], dexel: ArrayBuffer | null, cercevele: boolean): void {
   const J = D.J!;
   temizleGrup(parcaGrubu);
   for (const m of govdeler.splice(0)) {
@@ -318,7 +326,8 @@ function sahneKur(geo: ArrayBuffer[], dexel: ArrayBuffer | null): void {
   }
   J.tezgah.govdeler.forEach((g, b) => {
     const renk = RENK[g.halka] ?? 0x8a9199;
-    const mat = new THREE.MeshStandardMaterial({ color: renk, transparent: true, opacity: g.halka === "is_mili" ? 0.85 : 0.35 });
+    const mat = new THREE.MeshStandardMaterial({ color: renk, transparent: true });
+    mat.userData.halka = g.halka;
     const m = new THREE.Mesh(govdeCoz(geo[b]), mat);
     m.matrixAutoUpdate = false;
     m.name = g.ad;
@@ -338,14 +347,30 @@ function sahneKur(geo: ArrayBuffer[], dexel: ArrayBuffer | null): void {
   }
   parcaGrubu.matrixAutoUpdate = false;
   kok!.add(parcaGrubu);
-  kameraKur();
+  saydamlikAyarla();
+  if (cercevele) kameraKur();
+}
+
+/** Parça sabitken takım yolu okunsun diye tezgâh gövdeleri silikleşir; iş mili (takım) görünür kalır. */
+function saydamlikAyarla(): void {
+  const parca = D.gorunum === "parca";
+  for (const m of govdeler) {
+    const mat = m.material as THREE.MeshStandardMaterial;
+    const mil = mat.userData.halka === "is_mili";
+    mat.opacity = parca ? (mil ? 0.3 : 0.07) : mil ? 0.9 : 0.45;
+    mat.depthWrite = !parca;
+  }
 }
 
 function kameraKur(): void {
   const s = kabuk().sahne;
-  const [x, y, z] = D.gorunum === "parca" ? [0, 0, 0] : D.J!.wcs.origin;
+  const yol = new THREE.Box3().setFromArray(D.nk!.konum);
+  const merkez = yol.getCenter(new THREE.Vector3());
+  const parca = D.gorunum === "parca";
+  if (!parca) merkez.add(new THREE.Vector3(...D.J!.wcs.origin));
+  const { x, y, z } = merkez;
   s.kontrol.target.set(x, y, z);
-  const r = D.gorunum === "parca" ? 220 : 1400;
+  const r = parca ? Math.max(yol.getSize(new THREE.Vector3()).length() * 2.2, 60) : 1400;
   s.kamera.position.set(x - r * 0.45, y - r * 0.75, z + r * 0.55);
   s.kamera.lookAt(x, y, z);
   s.kontrol.update();
@@ -396,71 +421,106 @@ function sayi(v: number | null | undefined, b = 3): string {
   return v === null || v === undefined || !Number.isFinite(v) ? "—" : v.toFixed(b);
 }
 
+const OLAY_ADI: Record<string, string> = { eksen_siniri: "Eksen sınırı aşılıyor", tezgah_carpma: "Çarpışma" };
+
+function olayMetni(e: Olay): string {
+  return `${OLAY_ADI[e.kind] ?? e.kind}: ${e.a}${e.b ? ` ile ${e.b}` : ""}`.replace(/_/g, " ");
+}
+
+/** Çarpışmada mm cinsinden iç içe geçme (−uzaklık), sınır aşımında eksenin kendi birimi. */
+function olayMiktari(e: Olay): string {
+  if (!Number.isFinite(e.distance)) return "—";
+  const v = Math.abs(e.distance);
+  if (e.kind !== "eksen_siniri") return e.distance > 0 ? `${sayi(v, 2)} mm boşluk` : v < 0.005 ? "temas" : `${sayi(v, 2)} mm iç içe`;
+  return `${sayi(v, 2)} ${/^[ABC]/.test(e.a) ? "°" : "mm"}`;
+}
+
 function panelCiz(): void {
   const J = D.J!;
+  const odak = alan!.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset : null;
+  const basili = (v: boolean) => `class="dugme" type="button" aria-pressed="${v}"`;
   alan!.innerHTML = `<div class="ce-sol" data-testid="cok-eksen">
-    <div class="ce-baslik"><b>${J.ad}</b><span>${J.tur === "3arti2" ? "3+2" : "5 eksen"} · ${J.tezgah.ad}</span></div>
-    <select data-ce="ornek" aria-label="Örnek">${D.ornekler.map((o) => `<option value="${o.ad}"${o.ad === J.ad ? " selected" : ""}>${o.ad}</option>`).join("")}</select>
+    <h3>Örnek iş</h3>
+    <select data-ce="ornek" aria-label="Örnek iş">${D.ornekler.map((o) => `<option value="${o.ad}"${o.ad === J.ad ? " selected" : ""}>${okunur(o.ad)}</option>`).join("")}</select>
+    <p class="ce-alt">${J.tur === "3arti2" ? "3+2 konumlama" : "5 eksen eşzamanlı"} · ${J.tezgah.ad.replace(/_/g, " ")}</p>
+    <h3>Görünüm</h3>
     <div class="ce-eylem">
-      <button data-ce="oynat">${D.oynuyor ? "Duraklat" : "Oynat"}</button>
-      <button data-ce="hiz">×${D.hiz}</button>
-      <button data-ce="gorunum" title="V">${D.gorunum === "parca" ? "Parça sabit" : "Tezgâh sabit"}</button>
-      <button data-ce="tcp" aria-pressed="${D.tcpKapali}">TCP kapalı</button>
-      <button data-ce="simule">${J.sim ? "Simülasyon ✓" : "Simüle et"}</button>
+      <button data-ce="parca" ${basili(D.gorunum === "parca")} title="Takım parçanın etrafında döner (V)">Parça sabit</button>
+      <button data-ce="tezgah" ${basili(D.gorunum === "tezgah")} title="Tezgâh gerçekte olduğu gibi hareket eder (V)">Tezgâh sabit</button>
+      <button data-ce="tcp" ${basili(D.tcpKapali)} title="Takım ucu telafisi olmasa ucun izleyeceği yol">TCP kapalı yolu</button>
     </div>
-    <canvas class="ce-serit" data-ce="serit" height="${28 * (J.tezgah.eksenler.filter((e) => e.tur === "doner").length + 1)}"></canvas>
-    <div class="ce-olaylar">${J.olaylar.length ? J.olaylar.slice(0, 40).map((e, i) => `<button data-olay="${i}" class="${e.kind}">${e.kind === "eksen_siniri" ? "Sınır" : "Çarpma"} · ${e.a}${e.b ? " × " + e.b : ""} · ${sayi(e.distance, 2)} mm</button>`).join("") : "<span>Olay yok</span>"}</div>
+    ${
+      J.sim
+        ? '<p class="ce-alt">Talaş kaldırma simülasyonu sahnede (gri ışınlar).</p>'
+        : '<div class="ce-eylem"><button data-ce="simule" class="dugme birincil" type="button">Talaş kaldırmayı simüle et</button></div>'
+    }
+    <p class="ce-alt" data-ce="durum" role="status"></p>
+    ${D.hata ? `<div class="hata-kutu" role="alert"><b>Yapılamadı</b><span data-ce="hata"></span></div>` : ""}
+    <h3>Çarpışma ve sınırlar</h3>
+    <div class="ce-olaylar">${
+      J.olaylar.length
+        ? J.olaylar
+            .slice(0, 40)
+            .map((e, i) => `<button type="button" data-olay="${i}" class="${e.kind}" aria-pressed="${D.secili === e}">${olayMetni(e)} · ${olayMiktari(e)}</button>`)
+            .join("") + (J.olaylar.length > 40 ? `<span>İlk 40 gösteriliyor, toplam ${J.olaylar.length}.</span>` : "")
+        : "<span>Çarpışma ya da sınır aşımı yok.</span>"
+    }</div>
     <h3>Parametreler</h3>
-    <div class="ce-param">${PARAMETRELER.map(([a, ad, b]) => `<label><span>${ad} [${b}]</span><input data-param="${a}" value="${J.parametreler[a]}" inputmode="decimal"></label>`).join("")}</div>
-    ${D.hata ? `<div class="uyari-kutu hata">${D.hata}</div>` : ""}
-    <h3>Sapma (SPEC 42)</h3>
-    <div class="ce-sapma">e_p ${sayi(J.sapma.e_p_max, 4)} / ${J.sapma.tol_p} mm · e_a ${sayi(J.sapma.e_a_max, 3)} / ${J.sapma.tol_a}°</div>
-    <canvas class="ce-sapma-serit" data-ce="sapma" height="40"></canvas>
-    <h3>Eklem tablosu <span class="ce-etiket">postprosesör yok</span></h3>
-    <div class="ce-dro" data-ce="dro"></div>
+    <div class="ce-param">${PARAMETRELER.map(([a, ad, b]) => `<label><span>${ad}</span><input data-param="${a}" value="${J.parametreler[a]}" inputmode="decimal"><span>${b}</span></label>`).join("")}</div>
+    <h3>Yoldan sapma</h3>
+    <p class="ce-sapma">Konum en çok ${sayi(J.sapma.e_p_max, 4)} mm (sınır ${J.sapma.tol_p}) · açı en çok ${sayi(J.sapma.e_a_max, 3)}° (sınır ${J.sapma.tol_a})</p>
+    <canvas class="ce-sapma-serit" data-ce="sapma" height="40" aria-label="Yol boyunca konum sapması"></canvas>
+    <p class="ce-alt">Bu ekran G-code üretmez: 5 eksen postprosesörü henüz yok.</p>
   </div>`;
-  const dugme = (ad: string, f: () => void) => $a(`[data-ce="${ad}"]`).addEventListener("click", f);
-  dugme("oynat", () => oynat(!D.oynuyor));
-  dugme("hiz", () => {
-    D.hiz = HIZLAR[(HIZLAR.indexOf(D.hiz) + 1) % HIZLAR.length];
-    panelCiz();
-    guncelle();
-  });
-  dugme("gorunum", () => gorunumDegistir());
+  if (D.hata) $a('[data-ce="hata"]').textContent = D.hata;
+  const dugme = (ad: string, f: () => void) => alan!.querySelector(`[data-ce="${ad}"]`)?.addEventListener("click", f);
+  dugme("parca", () => D.gorunum !== "parca" && gorunumDegistir());
+  dugme("tezgah", () => D.gorunum !== "tezgah" && gorunumDegistir());
   dugme("tcp", () => tcpDegistir());
   dugme("simule", () => void simule());
-  $a<HTMLSelectElement>('[data-ce="ornek"]').addEventListener("change", (e) => void yukle((e.target as HTMLSelectElement).value));
+  $a<HTMLSelectElement>('[data-ce="ornek"]').addEventListener("change", (e) => {
+    const ad = (e.target as HTMLSelectElement).value;
+    oynat(false);
+    void calis("Yükleniyor…", () => yukle(ad));
+  });
   alan!.querySelectorAll<HTMLButtonElement>("[data-olay]").forEach((b) =>
     b.addEventListener("click", () => olaySec(Number(b.dataset.olay))),
   );
   alan!.querySelectorAll<HTMLInputElement>("[data-param]").forEach((g) =>
-    g.addEventListener("change", () => void parametre(g.dataset.param!, Number(g.value))),
+    g.addEventListener("change", () => {
+      const v = Number(g.value.trim().replace(",", "."));
+      if (g.value.trim() === "" || !Number.isFinite(v)) {
+        D.hata = `“${g.value}” bir sayı değil`;
+        panelCiz();
+      } else void parametre(g.dataset.param!, v);
+    }),
   );
-  const serit = $a<HTMLCanvasElement>('[data-ce="serit"]');
-  serit.addEventListener("click", (e) => {
-    const r = serit.getBoundingClientRect();
-    const nk = D.nk!;
-    zamanAyarla(((e.clientX - r.left) / r.width) * nk.zaman[nk.n - 1], true);
-  });
+  if (odak) {
+    const [ad, v] = Object.entries(odak)[0] ?? [];
+    if (ad) alan!.querySelector<HTMLElement>(`[data-${ad}="${v}"]`)?.focus();
+  }
+  $("#hudBaslik").innerHTML = `<b>${okunur(J.ad)}</b><span>${J.islemler.length} işlem · ${D.gorunum === "parca" ? "parça sabit" : "tezgâh sabit"}</span>`;
   sapmaCiz();
 }
 
 /** Eklem şeridi: her döner eksen bir bant, sınır bantları kırmızı, olaylar işaretli, imleç t'de. */
 function seritCiz(): void {
-  if (!alan || !D.J || !D.nk) return;
-  const c = alan.querySelector<HTMLCanvasElement>('[data-ce="serit"]');
-  if (!c) return;
-  const w = Math.max(1, Math.round(c.clientWidth || 300));
-  c.width = w;
+  const c = eklemTuval;
+  if (!c || !D.J || !D.nk) return;
   const g = c.getContext("2d");
-  if (!g) return;
+  const [w, H] = [c.clientWidth, c.clientHeight];
+  if (!g || !w || !H) return;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  c.width = Math.round(w * dpr); // boyutu yazmak tuvali de temizler
+  c.height = Math.round(H * dpr);
+  g.scale(dpr, dpr);
   const nk = D.nk;
   const T = nk.zaman[nk.n - 1] || 1;
   const doner = D.J.tezgah.eksenler.map((e, j) => ({ e, j })).filter((x) => x.e.tur === "doner");
-  g.clearRect(0, 0, w, c.height);
+  const bant = Math.floor(H / (doner.length + 1));
   doner.forEach(({ e, j }, s) => {
-    const y0 = s * 28 + 2;
-    const h = 24;
+    const y0 = s * bant + 2;
+    const h = bant - 4;
     const S = eklemSeridi(nk.zaman, nk.q, 3 + nk.k, j, w);
     let lo = Math.min(...S.min);
     let hi = Math.max(...S.max);
@@ -476,17 +536,21 @@ function seritCiz(): void {
     }
     g.fillStyle = "#c9a227";
     for (let p = 0; p < w; p++) g.fillRect(p, Y(S.max[p]), 1, Math.max(1, Y(S.min[p]) - Y(S.max[p])));
-    g.fillStyle = "#9aa3ad";
-    g.font = "10px monospace";
-    g.fillText(e.ad, 2, y0 + 10);
+    g.fillStyle = "#e4e8ec";
+    g.font = "600 11px sans-serif";
+    g.fillText(`${e.ad} ekseni`, 6, y0 + 12);
   });
-  const yOlay = doner.length * 28 + 2;
+  const yOlay = doner.length * bant + 2;
+  g.fillStyle = "#8d99a6";
+  g.font = "600 11px sans-serif";
+  if (!D.J.olaylar.length) g.fillText("Çarpışma yok", 6, yOlay + 12);
   for (const o of D.J.olaylar) {
     g.fillStyle = o.kind === "eksen_siniri" ? "#e69138" : "#e06666";
-    g.fillRect((olayZamani(o, nk.zaman) / T) * w - 1, yOlay, 3, 22);
+    g.fillRect((olayZamani(o, nk.zaman) / T) * w - 1, yOlay, 3, bant - 4);
   }
   g.fillStyle = "#ffffff";
-  g.fillRect((D.t / T) * w, 0, 1, c.height);
+  g.fillRect((D.t / T) * w - 0.5, 0, 1.5, H);
+  $("#saat").innerHTML = `${sureYaz(D.t)} <span>/ ${sureYaz(T)}</span>`;
 }
 
 function sapmaCiz(): void {
@@ -508,15 +572,15 @@ function sapmaCiz(): void {
 }
 
 function droCiz(k: number): void {
-  const d = alan?.querySelector<HTMLElement>('[data-ce="dro"]');
-  if (!d || !D.nk || !D.J) return;
+  if (!D.nk || !D.J) return;
+  const d = $("#hudDro");
   const nk = D.nk;
   const sut = 3 + nk.k;
   const adlar = D.J.tezgah.eksenler.map((e) => e.ad);
   const isl = D.J.islemler[nk.islem[k]];
-  d.innerHTML = `<div class="ce-eklem" data-test="eklem">${adlar
+  d.innerHTML = `<div class="dro ce-eklem" data-test="eklem">${adlar
     .map((a, j) => `<div><i>${a}</i><span>${sayi(nk.q[k * sut + j])}</span></div>`)
-    .join("")}<div class="alt">G93 ${nk.hizli[k] ? "G0" : sayi(nk.g93[k], 1)} · ${isl ? isl.ad : "—"} · nokta ${k}</div></div>`;
+    .join("")}<div class="alt">${nk.hizli[k] ? "G0 hızlı" : `G93 F${sayi(nk.g93[k], 1)}`} · ${isl ? isl.ad : "—"}</div></div>`;
 }
 
 // --------------------------------------------------------------------- etkileşim
@@ -528,16 +592,68 @@ function zamanAyarla(t: number, durdur: boolean): void {
   guncelle();
 }
 
+const OYNAT_SVG = `<svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M4 2.5v11l9-5.5z"/></svg>`;
+const DURAKLAT_SVG = `<svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M3.5 2.5h3v11h-3zM9.5 2.5h3v11h-3z"/></svg>`;
+
 function oynat(acik: boolean): void {
+  if (acik && D.nk && D.t >= D.nk.zaman[D.nk.n - 1]) D.t = 0;
   D.oynuyor = acik;
-  const b = alan?.querySelector<HTMLButtonElement>('[data-ce="oynat"]');
-  if (b) b.textContent = acik ? "Duraklat" : "Oynat";
+  const b = $("#oynat");
+  b.innerHTML = acik ? DURAKLAT_SVG : OYNAT_SVG;
+  b.setAttribute("aria-label", acik ? "Duraklat (Boşluk)" : "Oynat (Boşluk)");
+}
+
+function hizCiz(): void {
+  $("#hiz").replaceChildren(
+    ...HIZLAR.map((v) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = `×${v}`;
+      b.setAttribute("aria-pressed", String(D.hiz === v));
+      b.addEventListener("click", () => {
+        D.hiz = v;
+        hizCiz();
+      });
+      return b;
+    }),
+  );
+}
+
+/** Eklem grafiği alt şeritte, ortak zaman şeridinin yerinde durur. */
+function eklemSeridiKur(): void {
+  const ortak = $("#seritTuval");
+  const c = document.createElement("canvas");
+  c.className = "ce-serit";
+  c.tabIndex = 0;
+  c.setAttribute("aria-label", "Eklem şeridi: tıklayın ya da sürükleyin");
+  ortak.hidden = true;
+  $("#seritKap").append(c);
+  eklemTuval = c;
+  const tut = (e: PointerEvent) => {
+    if (!D.nk || !(e.buttons & 1)) return;
+    const r = c.getBoundingClientRect();
+    zamanAyarla(((e.clientX - r.left) / r.width) * D.nk.zaman[D.nk.n - 1], true);
+  };
+  c.addEventListener("pointerdown", (e) => {
+    c.setPointerCapture(e.pointerId);
+    tut(e);
+  });
+  c.addEventListener("pointermove", tut);
+  const izle = new ResizeObserver(() => seritCiz());
+  izle.observe(c);
+  temizlik.push(() => {
+    izle.disconnect();
+    c.remove();
+    eklemTuval = null;
+    ortak.hidden = false;
+  });
 }
 
 function olaySec(i: number): void {
   const o = D.J?.olaylar[i];
   if (!o || !D.nk) return;
   D.secili = o;
+  panelCiz();
   zamanAyarla(olayZamani(o, D.nk.zaman), true);
 }
 
@@ -545,6 +661,7 @@ function gorunumDegistir(): void {
   D.gorunum = D.gorunum === "parca" ? "tezgah" : "parca";
   if (D.J) {
     panelCiz();
+    saydamlikAyarla();
     kameraKur();
     guncelle();
   }
@@ -562,37 +679,27 @@ function tcpDegistir(): void {
 
 async function parametre(anahtar: string, deger: number): Promise<void> {
   if (!D.J) return;
-  try {
+  await calis("Yeniden hesaplanıyor…", async () => {
     const r = await kabuk().api.postJson<{ sema: number; is: CokEksen; sure_farki: number }>(
       `${D.ad}/parametre`,
       { anahtar, deger },
       `${anahtar} ${deger}`,
     );
-    D.hata = null;
     await yukle(D.ad, r.is);
-  } catch (e) {
-    D.hata = e instanceof Error ? e.message : String(e);
-    panelCiz();
-  }
+  });
 }
 
 async function simule(): Promise<void> {
   if (!D.J || D.J.sim) return;
-  D.mesgul = true;
-  try {
-    const J = await kabuk().api.postJson<CokEksen>(`${D.ad}/simule`, {});
-    await yukle(D.ad, J);
-  } catch (e) {
-    D.hata = e instanceof Error ? e.message : String(e);
-    D.mesgul = false;
-    panelCiz();
-  }
+  await calis("Simüle ediliyor…", async () => yukle(D.ad, await kabuk().api.postJson<CokEksen>(`${D.ad}/simule`, {})));
 }
 
 function tus(e: KeyboardEvent): void {
-  if ((e.target as HTMLElement)?.tagName === "INPUT" || e.ctrlKey || e.metaKey || e.altKey) return;
+  const hedef = e.target as HTMLElement;
+  if (hedef.matches?.("input, select, textarea") || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.key === "v" || e.key === "V") gorunumDegistir();
   else if (e.key === " ") {
+    if (hedef.matches?.("button")) return; // odaklı düğmenin kendi Boşluk davranışı
     e.preventDefault();
     oynat(!D.oynuyor);
   } else if (e.key === "Home") zamanAyarla(0, true);
@@ -612,7 +719,7 @@ function komutlar(): Komut[] {
     { kimlik: "cok_eksen.oynat", baslik: D.oynuyor ? "Duraklat" : "Oynat", calistir: () => oynat(!D.oynuyor) },
     ...(D.J?.olaylar ?? []).slice(0, 20).map((o, i) => ({
       kimlik: `cok_eksen.olay.${i}`,
-      baslik: `Olay: ${o.kind} ${o.a}${o.b ? " × " + o.b : ""}`,
+      baslik: `Olaya git: ${olayMetni(o)}`,
       calistir: () => olaySec(i),
     })),
   ];
@@ -630,10 +737,10 @@ const modul: EkranModulu = {
     alan = a;
     D.hazir = false;
     kok = k.sahne.katman(AD);
-    const bicim = document.createElement("style");
-    bicim.textContent = BICIM;
-    document.head.append(bicim);
-    temizlik.push(() => bicim.remove());
+    eklemSeridiKur();
+    hizCiz();
+    oynat(false);
+    dinle($("#oynat"), "click", () => oynat(!D.oynuyor));
     const kancaAlanlari = {
       get hazir() {
         return D.hazir && !D.mesgul;
@@ -670,11 +777,13 @@ const modul: EkranModulu = {
     alan = null;
     kok = null;
     D.hazir = false;
+    D.mesgul = false;
+    yukleme++;
     onceki = null;
   },
 
   async tazele(): Promise<void> {
-    if (K && D.ad) await yukle(D.ad);
+    if (K && D.ad) await calis("Yükleniyor…", () => yukle(D.ad));
   },
 
   komutlar,
@@ -682,6 +791,7 @@ const modul: EkranModulu = {
   sec(oge: string): void {
     const i = Number(oge);
     if (Number.isInteger(i)) olaySec(i);
+    else if (D.ornekler.some((o) => o.ad === oge)) void calis("Yükleniyor…", () => yukle(oge));
   },
 
   kare(t: number): void {

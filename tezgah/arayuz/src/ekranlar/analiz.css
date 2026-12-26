@@ -1,0 +1,46 @@
+/* SPEC 47c — Analiz ekranı: soldan sağa ağ → koşullar → çözüm; müfettişte seçilen yüz ve sonuç. */
+.an-adim { padding: 14px 16px; border-bottom: 1px solid var(--cizgi); display: flex; flex-direction: column; gap: 10px; }
+.an-adim h2 { margin: 0; display: flex; align-items: center; gap: 9px; font: 600 14px var(--govde); }
+.an-adim h2 i { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: var(--panel-2); border: 1px solid var(--cizgi); font: 600 11px var(--mono); font-style: normal; flex: none; }
+.an-adim[data-tamam] h2 i { background: var(--tamam); border-color: var(--tamam); color: #0d1013; }
+.an-alan { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--soluk); }
+.an-alan > span { flex: 0 0 92px; }
+.an-alan :is(input:not([type="checkbox"]), select), .an-secici {
+  flex: 1; width: 100%; min-width: 0; background: var(--zemin); color: var(--yazi); border: 1px solid var(--cizgi); border-radius: 6px; padding: 6px 8px; font: inherit;
+}
+.an-secici { font-weight: 600; }
+.an-alan .dugme { flex: none; }
+.an-liste { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.an-liste li { display: flex; gap: 4px; }
+.an-liste button {
+  flex: 1; min-width: 0; text-align: left; border: 1px solid var(--cizgi); border-left: 4px solid var(--r, var(--cizgi)); background: none; color: var(--yazi);
+  border-radius: 6px; padding: 6px 9px; cursor: pointer; font-size: 13px; overflow-wrap: anywhere;
+}
+.an-liste button:hover { background: var(--panel-2); }
+.an-liste button[aria-pressed="true"] { background: var(--panel-2); border-color: var(--pirinc); }
+.an-liste button small { display: block; color: var(--soluk); font-size: 12px; }
+.an-liste button.an-sil { flex: none; width: 32px; text-align: center; border-left-width: 1px; }
+.an-soluk { margin: 0; color: var(--soluk); font-size: 12.5px; }
+.an-eylem { display: flex; flex-wrap: wrap; gap: 6px; }
+.an-eylem a.dugme { text-decoration: none; display: inline-block; }
+.an-durum { font-size: 13px; color: var(--pirinc); margin: 0; }
+.an-dof { display: flex; gap: 14px; border: 0; padding: 0; margin: 0; font-size: 13px; }
+.an-dof label { display: flex; gap: 5px; align-items: center; }
+.an-dof input { accent-color: var(--pirinc); }
+.an-olcek { display: grid; grid-template-columns: auto 1fr auto auto; gap: 8px; align-items: center; font: 600 12.5px var(--mono); }
+.an-olcek i { height: 10px; border-radius: 3px; }
+.an-mufettis details summary { cursor: pointer; font-size: 13px; color: var(--soluk); }
+.an-mufettis details form { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.an-mufettis form { display: flex; flex-direction: column; gap: 10px; }
+.an-mufettis input[type="range"] { accent-color: var(--pirinc); padding: 0; }
+.analiz-ek { padding: 0 16px 24px; display: flex; flex-direction: column; gap: 10px; }
+.analiz-ek:empty { display: none; }
+.analiz-ek h3 { margin: 6px 0 0; font: 600 13px var(--govde); }
+.analiz-ek h3 small { color: var(--soluk); font-weight: 400; }
+.an-tablo { overflow-x: auto; }
+.analiz-ek table { width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
+.analiz-ek th { text-align: left; color: var(--soluk); font-weight: 600; }
+.analiz-ek :is(th, td) { padding: 5px 6px 5px 0; border-bottom: 1px solid var(--cizgi); vertical-align: top; }
+.grafik { margin: 0; }
+.grafik figcaption { font-size: 12.5px; color: var(--soluk); margin-bottom: 4px; }
+.grafik svg { width: 100%; background: var(--zemin); border: 1px solid var(--cizgi); border-radius: 8px; }

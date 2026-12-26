@@ -3,11 +3,13 @@ SPEC 26 — "Model" ekranı (A3 kaydı): etkileşimli modelleme uçları /api/ek
 
 Uçlar (öneksiz yazılır, kabuk /api/ekran/model altına bağlar; SPEC 26 Ek A):
     GET  /                    → Model JSON (tezgah/modelleme.py)
-    PUT  /                    Model JSON → {"sema", "rapor", "hacim"} (rapor_json; hacim mm³ | None)
+    GET  /rapor               → {"sema", "rapor", "hacim"}: PUT yanıtının aynısı, modeli değiştirmeden
+    PUT  /                    Model JSON → {"sema", "rapor", "hacim"} (rapor_json; hacim mm³ | None).
+                              `X-Tezgah-Kati: 1` başlığıyla kurulamayan model yazılmaz: 422, model aynı kalır.
     POST /eskiz/coz           {"eskiz", "olculer"?, "parametreler"?} → SolveResult JSON
     POST /eskiz/surukle       {"eskiz", "nokta", "hedef", "olculer"?, "parametreler"?} → SolveResult JSON
     GET  /ag?k=               application/octet-stream (model_kopru.ag_ikili)
-    GET  /yuz/{index}         {sema, plane, outline}
+    GET  /yuz/{index}?k=      {sema, plane, outline}
     POST /tezgaha-gonder      SPEC 24 Is JSON; iş "model-<ad>" adıyla depoya eklenir (freze ekranı açar)
 Çelişki → 422, gövde {"detail": {"hata": metin, "kisitlar": [sıra]}}; diğer çekirdek hataları 422 ve hata
 metni (kabuğun hata işleyicisi). Bölüm: "model" (disa_aktar / ice_aktar, A3 sözleşmesi).
@@ -20,7 +22,7 @@ import json
 import threading
 from collections.abc import Mapping
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Header, HTTPException
 from fastapi.responses import Response
 from pydantic import BaseModel
 
@@ -84,14 +86,28 @@ def model_oku() -> dict:
     return _model()
 
 
-@router.put("/")
-def model_yaz(model: dict) -> dict:
+def _rapor_yaniti(m: dict) -> dict:
     from tezgah.modelleme import insa
 
-    m = _dogrula(model)
-    p, r = insa(m)  # adım hatası rapora yazılır, PUT düşmez
-    _yaz(m)
+    p, r = insa(m)  # adım hatası rapora yazılır, istek düşmez
     return {"sema": SEMA, "rapor": model_kopru.rapor_json(r), "hacim": None if p is None else float(p.volume)}
+
+
+@router.get("/rapor")
+def model_rapor() -> dict:
+    """Güncel modelin raporu. Ekranı açmak ve tazelemek projeyi değiştirmez (geri al geçmişine girmez)."""
+    return _rapor_yaniti(_model())
+
+
+@router.put("/")
+def model_yaz(model: dict, x_tezgah_kati: str | None = Header(default=None)) -> dict:
+    m = _dogrula(model)
+    yanit = _rapor_yaniti(m)
+    h = yanit["rapor"]["hata"]
+    if x_tezgah_kati == "1" and h is not None:
+        raise HTTPException(422, {"hata": f"{h['kimlik']}: {h['hata']}", "kisitlar": h["celiski"]})
+    _yaz(m)
+    return yanit
 
 
 def _parametreler(i: EskizIstek) -> dict:
@@ -130,8 +146,8 @@ def model_ag(k: int | None = None):
 
 
 @router.get("/yuz/{index}")
-def model_yuz(index: int) -> dict:
-    return model_kopru.yuz_json(_parca(None), index)
+def model_yuz(index: int, k: int | None = None) -> dict:
+    return model_kopru.yuz_json(_parca(k), index)
 
 
 @router.post("/tezgaha-gonder")

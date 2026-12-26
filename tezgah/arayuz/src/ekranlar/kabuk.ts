@@ -5,6 +5,7 @@
 // Sekme değildir (sunucuda router ve tuş yok). A3 kabuğu açılışta `baslat(kabuk, komutlar, tazele)` çağırır:
 // `komutlar()` etkin ekranın ve dinamik komutların listesi, `tazele()` etkin ekranın sunucudan yeniden çekilmesi.
 
+import "./kabuk.css";
 import { desenSayisi, eslestir } from "./kabuk_ara";
 import type { EkranModulu, Kabuk, Komut } from "./tip";
 
@@ -49,6 +50,32 @@ export function rozetMetni(satir: EtkiSatiri): string | null {
     return `${anahtar} ${isaret}${sayiYaz(f)}`;
   }
   return null;
+}
+
+/** Ekranların ozet() anahtarları → kullanıcıya görünen ad ve birim. */
+const OLCU_ADI: Record<string, [string, string]> = {
+  hacim_mm3: ["hacim", " mm³"],
+  adim_sayisi: ["adım", ""],
+  dof: ["serbestlik", ""],
+  is_sayisi: ["iş", ""],
+  islem_sayisi: ["işlem", ""],
+};
+
+function degerYaz(x: number | string): string {
+  return typeof x === "number" ? String(Number(x.toFixed(3))) : String(x);
+}
+
+function olcuAdi(anahtar: string): string {
+  return OLCU_ADI[anahtar]?.[0] ?? anahtar.replace(/_/g, " ");
+}
+
+/** Sekmede görünen rozet: rozetMetni'nin okunur adla yazılmış hali. */
+function rozetYazisi(satir: EtkiSatiri): string | null {
+  const m = rozetMetni(satir);
+  if (m === null) return null;
+  const bosluk = m.indexOf(" ");
+  const anahtar = m.slice(0, bosluk);
+  return `${olcuAdi(anahtar)}${m.slice(bosluk)}${OLCU_ADI[anahtar]?.[1] ?? ""}`;
 }
 
 /** Odak metin kutusundaysa (input, textarea, contenteditable) Ctrl Z / Ctrl Y tarayıcıya bırakılır. */
@@ -144,61 +171,11 @@ interface DegisimYaniti {
   proje: ProjeDurumu;
 }
 
-// ------------------------------------------------------------------ stil
-
-const STIL = `
-.kb-cubuk{position:fixed;top:8px;right:8px;z-index:40;display:flex;gap:6px;align-items:center;max-width:calc(100vw - 32px);
-  font:12px/1.3 system-ui,sans-serif;background:var(--panel,#1b1d22);color:var(--metin,#e8e6e3);border:1px solid #3a3d45;
-  border-radius:8px;padding:4px 8px;box-sizing:border-box}
-.kb-cubuk .kb-ad{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
-.kb-cubuk button,.kb-palet button{font:inherit;color:inherit;background:transparent;border:1px solid #3a3d45;border-radius:6px;
-  padding:2px 8px;cursor:pointer}
-.kb-cubuk button:disabled{opacity:.4;cursor:default}
-.kb-perde{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.35);display:flex;justify-content:center;
-  align-items:flex-start;padding:10vh 16px 0;box-sizing:border-box}
-.kb-palet{width:min(640px,100%);max-width:100%;box-sizing:border-box;background:var(--panel,#1b1d22);color:var(--metin,#e8e6e3);
-  border:1px solid #4a4e58;border-radius:12px;box-shadow:0 18px 48px rgba(0,0,0,.45);font:14px/1.35 system-ui,sans-serif;
-  overflow:hidden}
-.kb-palet input{width:100%;box-sizing:border-box;border:0;border-bottom:1px solid #3a3d45;background:transparent;color:inherit;
-  font:inherit;font-size:16px;padding:12px 14px}
-.kb-liste{max-height:40vh;overflow:auto;margin:0;padding:4px;list-style:none}
-.kb-liste li{padding:7px 10px;border-radius:8px;display:flex;justify-content:space-between;gap:8px;cursor:pointer;
-  overflow-wrap:anywhere}
-.kb-liste li[aria-selected="true"]{background:#2c3140}
-.kb-liste .kb-ek{opacity:.6;font-size:12px;white-space:nowrap}
-.kb-etki{border-top:1px solid #3a3d45;padding:8px 12px;font-size:13px;overflow-wrap:anywhere}
-.kb-etki table{width:100%;border-collapse:collapse;table-layout:fixed}
-.kb-etki td{padding:2px 4px;vertical-align:top;overflow-wrap:anywhere}
-.kb-etki .kb-eksi{color:#7fd18b}.kb-etki .kb-arti{color:#f0a35e}
-.kb-not{padding:6px 12px;font-size:12px;opacity:.75}
-.kb-hata{padding:6px 12px;font-size:12px;color:#ff8a80}
-.kb-bildirim{position:fixed;bottom:16px;right:16px;z-index:45;max-width:calc(100vw - 32px);box-sizing:border-box;
-  background:var(--panel,#1b1d22);color:var(--metin,#e8e6e3);border:1px solid #4a4e58;border-radius:10px;
-  font:13px/1.35 system-ui,sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.4)}
-.kb-palet :is(button,input,[role="option"],a,[tabindex]):focus,.kb-cubuk button:focus,.kb-bildirim button:focus{
-  outline:2px solid #8ab4ff;outline-offset:-2px}
-.kb-kart{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);z-index:46;width:min(560px,calc(100vw - 32px));
-  box-sizing:border-box;background:var(--panel,#1b1d22);color:var(--metin,#e8e6e3);border:1px solid #8a4b4b;
-  border-left:4px solid #ff8a80;border-radius:10px;padding:10px 12px;font:13px/1.4 system-ui,sans-serif;
-  box-shadow:0 10px 30px rgba(0,0,0,.45);overflow-wrap:anywhere}
-.kb-kart [data-alan="ne_oldu"]{font-weight:600;font-size:14px}
-.kb-kart [data-alan="nesne"]{opacity:.7;font-size:12px}
-.kb-kart [data-alan="oneri"]{margin-top:4px}
-.kb-kart details{margin-top:6px;font-size:12px}
-.kb-kart pre{max-height:30vh;overflow:auto;white-space:pre-wrap;margin:4px 0 0;opacity:.8}
-.kb-kart .kb-eylem{display:flex;gap:6px;margin-top:8px;justify-content:flex-end}
-.kb-kart button,.kb-kutu button{font:inherit;color:inherit;background:transparent;border:1px solid #4a4e58;border-radius:6px;
-  padding:3px 10px;cursor:pointer}
-.kb-kutu{max-width:min(480px,calc(100vw - 32px));box-sizing:border-box;background:var(--panel,#1b1d22);
-  color:var(--metin,#e8e6e3);border:1px solid #4a4e58;border-radius:12px;font:14px/1.4 system-ui,sans-serif;padding:14px}
-.kb-kutu::backdrop{background:rgba(0,0,0,.4)}
-.kb-kutu p{margin:0 0 10px;overflow-wrap:anywhere}
-.kb-kutu .kb-eylem{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
-.kb-kutu button[data-varsayilan]{border-color:#8ab4ff}
-.kb-kart button:focus,.kb-kutu button:focus{outline:2px solid #8ab4ff;outline-offset:1px}
-`;
-
 // ------------------------------------------------------------------ kabuk
+
+function ikon(yol: string): string {
+  return `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${yol}" /></svg>`;
+}
 
 type Kip = { tur: "komut" } | { tur: "yol"; amac: "ac" | "kaydet" };
 
@@ -208,15 +185,18 @@ class KabukOnYuz {
   private kip: Kip = { tur: "komut" };
   private aday: Komut[] = [];
   private secili = 0;
+  private oncekiOdak: HTMLElement | null = null; // palet kapanınca odağın döneceği öğe
   private onizSayac = 0;
   private onizUcusta = false;
   private onizBekleyen = false;
   private onizZaman: number | undefined;
+  private bildirimZaman: number | undefined;
   private ornekler: string[] = [];
   private sekmeler: { ad: string; baslik: string }[] = [];
   private rozetli = new Set<string>();
 
   private cubuk = document.createElement("div");
+  private menu = document.createElement("div");
   private perde = document.createElement("div");
   private girdi = document.createElement("input");
   private liste = document.createElement("ul");
@@ -233,9 +213,6 @@ class KabukOnYuz {
   ) {}
 
   baslat(): void {
-    const stil = document.createElement("style");
-    stil.textContent = STIL;
-    document.head.append(stil);
     this.cubukKur();
     this.paletKur();
     this.bildirim.className = "kb-bildirim";
@@ -248,7 +225,12 @@ class KabukOnYuz {
     this.kart.setAttribute("data-testid", "hata-karti");
     this.kart.setAttribute("role", "alert");
     this.kart.hidden = true;
-    document.body.append(this.cubuk, this.perde, this.bildirim, this.dosya, this.kart);
+    (document.querySelector("#projeYeri") ?? document.body).append(this.cubuk, this.menu);
+    document.body.append(this.perde, this.bildirim, this.dosya, this.kart);
+    window.addEventListener("hashchange", () => this.rozetGoruldu());
+    document.addEventListener("pointerdown", (e) => {
+      if (!this.menu.hidden && !(e.target as HTMLElement).closest?.("#projeYeri")) this.menuKapat(false);
+    });
     window.addEventListener("keydown", (e) => this.tus(e), true);
     window.addEventListener("beforeunload", (e) => {
       if (this.durum?.kirli) e.preventDefault();
@@ -318,7 +300,7 @@ class KabukOnYuz {
     } catch {
       return; // kurtarma ucu yoksa (eski sunucu) açılış sürer
     }
-    for (const u of d.uyarilar ?? []) this.bildir(u);
+    for (const u of d.uyarilar ?? []) this.bildir(u, true);
     const b = d.bulunan;
     if (b && b.okunur && b.farkli) this.kurtarmaKutusu(b);
   }
@@ -377,30 +359,106 @@ class KabukOnYuz {
     this.cubuk.className = "kb-cubuk";
     this.cubuk.setAttribute("role", "toolbar");
     this.cubuk.setAttribute("aria-label", "Proje");
+    this.menu.className = "kb-menu";
+    this.menu.hidden = true;
+    this.menu.setAttribute("role", "menu");
+    this.menu.setAttribute("aria-label", "Proje menüsü");
+    this.menu.addEventListener("keydown", (e) => this.menuTusu(e));
   }
 
   private cubukCiz(): void {
     const d = this.durum;
     if (!d) return;
-    this.cubuk.replaceChildren();
     const ad = document.createElement("span");
     ad.className = "kb-ad";
-    ad.textContent = `${d.ad}${d.kirli ? " •" : ""}`;
-    ad.title = d.yol ?? "kaydedilmedi";
-    const geri = this.dugme("↶", `Geri al${d.geri_al ? `: ${d.geri_al}` : ""} (Ctrl Z)`, () => this.geriAl());
-    geri.disabled = d.geri_al === null;
-    const ileri = this.dugme("↷", `Yinele${d.yinele ? `: ${d.yinele}` : ""} (Ctrl Shift Z)`, () => this.yinele());
-    ileri.disabled = d.yinele === null;
-    const palet = this.dugme("⌘K", "Komut paleti (Ctrl K)", () => this.paletAc());
-    this.cubuk.append(ad, geri, ileri, palet);
+    ad.textContent = d.ad;
+    const proje = document.createElement("button");
+    proje.type = "button";
+    proje.className = "kb-proje";
+    proje.title = d.yol ?? "Henüz kaydedilmedi";
+    proje.setAttribute("aria-haspopup", "menu");
+    proje.setAttribute("aria-expanded", String(!this.menu.hidden));
+    proje.setAttribute("aria-label", `Proje: ${d.ad}${d.kirli ? " (kaydedilmemiş değişiklik var)" : ""}`);
+    if (d.kirli) {
+      const nokta = document.createElement("i");
+      nokta.className = "kb-kirli";
+      proje.append(nokta);
+    }
+    proje.append(ad);
+    proje.insertAdjacentHTML("beforeend", ikon("M4 6l4 4 4-4"));
+    proje.addEventListener("click", () => (this.menu.hidden ? this.menuAc() : this.menuKapat(true)));
+    const geri = this.dugme("M6 3L2.5 6.5 6 10M3 6.5h6.5a3.5 3.5 0 010 7H7", `Geri al${d.geri_al ? `: ${d.geri_al}` : ""} (Ctrl Z)`, () => this.geriAl());
+    geri.setAttribute("aria-disabled", String(d.geri_al === null)); // odaklanabilir kalır, ipucu okunur
+    const ileri = this.dugme("M10 3l3.5 3.5L10 10M13 6.5H6.5a3.5 3.5 0 000 7H9", `Yinele${d.yinele ? `: ${d.yinele}` : ""} (Ctrl Shift Z)`, () => this.yinele());
+    ileri.setAttribute("aria-disabled", String(d.yinele === null));
+    this.cubuk.replaceChildren(proje, geri, ileri);
     const temel = document.title.replace(/^.* — /, "").replace(/ •$/, "") || "Tezgah";
     document.title = `${d.ad}${d.kirli ? " •" : ""} — ${temel === d.ad ? "Tezgah" : temel}`;
   }
 
-  private dugme(metin: string, ipucu: string, f: () => void): HTMLButtonElement {
+  private menuAc(): void {
+    const satirlar: (Komut | null)[] = [];
+    const K = new Map(this.kabukKomutlari().map((k) => [k.kimlik, k]));
+    for (const g of [["yeni", "ac", "yukle"], ["kaydet", "farkli", "indir"]]) {
+      if (satirlar.length) satirlar.push(null);
+      for (const a of g) satirlar.push(K.get(`kabuk.${a}`)!);
+    }
+    const yer = document.createElement("div");
+    yer.className = "kb-yer";
+    yer.textContent = this.durum?.yol ?? "Bu proje henüz bir dosyaya kaydedilmedi.";
+    this.menu.replaceChildren(
+      yer,
+      ...satirlar.map((k) => {
+        if (k === null) return document.createElement("hr");
+        const b = document.createElement("button");
+        b.type = "button";
+        b.setAttribute("role", "menuitem");
+        const ad = document.createElement("span");
+        ad.textContent = k.baslik;
+        b.append(ad);
+        if (k.kisayol) {
+          const t = document.createElement("kbd");
+          t.textContent = k.kisayol.replace(/\+/g, " ");
+          b.append(t);
+        }
+        b.addEventListener("click", () => {
+          this.menuKapat(true);
+          void this.dene(async () => k.calistir());
+        });
+        return b;
+      }),
+    );
+    this.menu.hidden = false;
+    this.cubuk.querySelector(".kb-proje")?.setAttribute("aria-expanded", "true");
+    this.menu.querySelector("button")?.focus();
+  }
+
+  private menuKapat(odakla: boolean): void {
+    this.menu.hidden = true;
+    const b = this.cubuk.querySelector<HTMLButtonElement>(".kb-proje");
+    b?.setAttribute("aria-expanded", "false");
+    if (odakla) b?.focus();
+  }
+
+  private menuTusu(e: KeyboardEvent): void {
+    const B = [...this.menu.querySelectorAll("button")];
+    const i = B.indexOf(document.activeElement as HTMLButtonElement);
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      B[(i + (e.key === "ArrowDown" ? 1 : B.length - 1)) % B.length]?.focus();
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      this.menuKapat(true);
+    } else if (e.key === "Tab") this.menuKapat(false);
+    e.stopPropagation();
+  }
+
+  /** Simgeli düğme; `yol` 16×16 çizgi yolu. */
+  private dugme(yol: string, ipucu: string, f: () => void): HTMLButtonElement {
     const b = document.createElement("button");
     b.type = "button";
-    b.textContent = metin;
+    b.className = "kb-ikon";
+    b.innerHTML = ikon(yol);
     b.title = ipucu;
     b.setAttribute("aria-label", ipucu);
     b.addEventListener("click", f);
@@ -411,6 +469,7 @@ class KabukOnYuz {
 
   private paletKur(): void {
     this.perde.className = "kb-perde";
+    this.perde.dataset.testid = "komut-cubugu";
     this.perde.hidden = true;
     this.perde.addEventListener("mousedown", (e) => {
       if (e.target === this.perde) this.paletKapat();
@@ -425,13 +484,13 @@ class KabukOnYuz {
     this.girdi.autocomplete = "off";
     this.girdi.spellcheck = false;
     this.girdi.addEventListener("input", () => this.sorguDegisti());
-    this.girdi.addEventListener("keydown", (e) => this.paletTusu(e));
     this.liste.className = "kb-liste";
     this.liste.setAttribute("role", "listbox");
     this.etkiKutu.className = "kb-etki";
     this.etkiKutu.dataset.testid = "etki-karti";
     this.etkiKutu.hidden = true;
     this.notKutu.className = "kb-not";
+    kutu.addEventListener("keydown", (e) => this.paletTusu(e));
     kutu.append(this.girdi, this.liste, this.notKutu, this.etkiKutu);
     this.perde.append(kutu);
   }
@@ -440,19 +499,28 @@ class KabukOnYuz {
     return !this.perde.hidden;
   }
 
-  private paletAc(kip: Kip = { tur: "komut" }): void {
+  /** Palet, menü ya da iletişim kutusu açık: tuşlar ekranlara gitmemeli. */
+  katmanAcik(): boolean {
+    return this.paletAcik() || !this.menu.hidden || document.querySelector("dialog[open]") !== null;
+  }
+
+  paletAc(kip: Kip = { tur: "komut" }): void {
     this.kip = kip;
     this.perde.hidden = false;
     this.girdi.value = kip.tur === "yol" && kip.amac === "kaydet" ? (this.durum?.yol ?? "") : "";
     this.girdi.placeholder =
-      kip.tur === "komut" ? "Komut ya da parametre yazın (ör. L 9.5)" : "Dosya yolu (.3dc), Enter";
+      kip.tur === "komut" ? "Komut ya da parametre yazın" : "Dosya adı ya da tam yolu";
     this.etkiGoster(null);
     this.sorguDegisti();
+    this.oncekiOdak ??= document.activeElement as HTMLElement | null;
     this.girdi.focus();
   }
 
   private paletKapat(): void {
     this.perde.hidden = true;
+    if (this.oncekiOdak?.isConnected) this.oncekiOdak.focus();
+    else this.girdi.blur();
+    this.oncekiOdak = null;
     this.onizSayac++;
     this.etkiGoster(null);
   }
@@ -465,7 +533,7 @@ class KabukOnYuz {
   private kabukKomutlari(): Komut[] {
     const k: Komut[] = [
       { kimlik: "kabuk.yeni", baslik: "Yeni proje", anahtar_kelimeler: ["new"], calistir: () => this.yeni() },
-      { kimlik: "kabuk.ac", baslik: "Aç…", kisayol: "Ctrl+O", anahtar_kelimeler: ["open", "dosya"],
+      { kimlik: "kabuk.ac", baslik: "Kayıtlı projeyi aç…", kisayol: "Ctrl+O", anahtar_kelimeler: ["open", "dosya"],
         calistir: () => this.paletAc({ tur: "yol", amac: "ac" }) },
       { kimlik: "kabuk.kaydet", baslik: "Kaydet", kisayol: "Ctrl+S", anahtar_kelimeler: ["save"],
         calistir: () => this.kaydet(false) },
@@ -473,8 +541,8 @@ class KabukOnYuz {
         calistir: () => this.kaydet(true) },
       { kimlik: "kabuk.indir", baslik: "Dosyayı indir", anahtar_kelimeler: ["download", ".3dc"],
         calistir: () => this.indir() },
-      { kimlik: "kabuk.yukle", baslik: "Dosya yükle", anahtar_kelimeler: ["upload", ".3dc"],
-        calistir: () => this.dosya.click() },
+      { kimlik: "kabuk.yukle", baslik: "Bilgisayardan aç…", anahtar_kelimeler: ["dosya yükle", "upload", ".3dc"],
+        calistir: async () => { if (await this.birakOnayi()) this.dosya.click(); } },
       { kimlik: "kabuk.geri", baslik: "Geri al", kisayol: "Ctrl+Z", anahtar_kelimeler: ["undo"],
         calistir: () => this.geriAl() },
       { kimlik: "kabuk.yinele", baslik: "Yinele", kisayol: "Ctrl+Shift+Z", anahtar_kelimeler: ["redo"],
@@ -513,7 +581,9 @@ class KabukOnYuz {
       this.aday = [];
       this.liste.replaceChildren();
       this.notKutu.textContent =
-        this.kip.amac === "ac" ? "Açılacak .3dc dosyasının yolu" : "Kaydedilecek .3dc dosyasının yolu";
+        this.kip.amac === "ac"
+          ? "Enter ile açılır. Yalnız ad yazarsanız “3D-CORE projeleri” klasöründe aranır. Başka yerdeki dosya için Proje menüsünden “Bilgisayardan aç…” seçin."
+          : "Enter ile kaydedilir. Yalnız ad yazarsanız ev klasörünüzdeki “3D-CORE projeleri” klasörüne yazılır.";
       return;
     }
     this.aday = eslestir(this.girdi.value, this.tumKomutlar(), this.son());
@@ -567,6 +637,7 @@ class KabukOnYuz {
       void this.calistir(this.secili);
     } else if (e.key === "Escape") {
       e.preventDefault();
+      e.stopPropagation(); // Esc yalnız paleti kapatır, ekrandaki aracı değil
       this.paletKapat();
     }
   }
@@ -616,15 +687,18 @@ class KabukOnYuz {
 
   private async calistir(i: number): Promise<void> {
     if (this.kip.tur === "yol") {
-      const yol = this.girdi.value.trim();
+      let yol = this.girdi.value.trim();
       if (!yol) return;
+      if (!/\.3dc$/i.test(yol)) yol += ".3dc";
+      if (this.kip.amac === "ac" && !(await this.birakOnayi())) return;
       await this.dene(async () => {
         const acildi = this.kip.tur === "yol" && this.kip.amac === "ac";
         if (acildi) await istek("/ac", { yol });
         else await istek("/kaydet", { yol });
         this.paletKapat();
-        await this.yenile(true);
+        await this.yenile(acildi);
         if (acildi) await this.kurtarmaSor();
+        this.bildir(`${acildi ? "Açıldı" : "Kaydedildi"}: ${this.durum?.yol ?? yol}`);
       });
       return;
     }
@@ -669,21 +743,23 @@ class KabukOnYuz {
     const tablo = document.createElement("table");
     for (const s of etki) {
       for (const [anahtar, f] of Object.entries(s.fark)) {
+        if (f === 0) continue;
         const tr = tablo.insertRow();
-        tr.insertCell().textContent = `${s.ekran} · ${anahtar}`;
-        tr.insertCell().textContent = `${s.once[anahtar]} → ${s.sonra[anahtar]}`;
+        tr.insertCell().textContent = `${this.ekranAdi(s.ekran)} · ${olcuAdi(anahtar)}`;
+        tr.insertCell().textContent = `${degerYaz(s.once[anahtar])} → ${degerYaz(s.sonra[anahtar])}`;
         const c = tr.insertCell();
-        c.textContent = f === 0 ? "0" : `${f < 0 ? "−" : "+"}${sayiYaz(f)}`;
+        c.textContent = `${f < 0 ? "−" : "+"}${sayiYaz(f)}`;
         c.className = f < 0 ? "kb-eksi" : f > 0 ? "kb-arti" : "";
       }
       for (const anahtar of Object.keys(s.sonra)) {
         if (anahtar in s.fark || s.once[anahtar] === s.sonra[anahtar]) continue;
         const tr = tablo.insertRow();
-        tr.insertCell().textContent = `${s.ekran} · ${anahtar}`;
+        tr.insertCell().textContent = `${this.ekranAdi(s.ekran)} · ${olcuAdi(anahtar)}`;
         tr.insertCell().textContent = `${s.once[anahtar] ?? "—"} → ${s.sonra[anahtar]}`;
         tr.insertCell();
       }
     }
+    if (etki.length && !tablo.rows.length) b.textContent = `${baslik}: özet değerlerde fark yok`;
     this.etkiKutu.append(b, tablo);
   }
 
@@ -699,22 +775,37 @@ class KabukOnYuz {
   private rozetle(etki: EtkiSatiri[] | null): void {
     for (const ekran of this.rozetli) this.kabuk.rozet(ekran, null);
     this.rozetli.clear();
+    const acikEkran = /^#\/([a-z0-9_]+)/.exec(location.hash)?.[1];
     for (const s of etki ?? []) {
-      const m = rozetMetni(s);
+      if (s.ekran === acikEkran) continue; // değişiklik zaten ekranda
+      const m = rozetYazisi(s);
       if (m === null || this.rozetli.has(s.ekran)) continue;
       this.kabuk.rozet(s.ekran, m);
       this.rozetli.add(s.ekran);
     }
   }
 
-  private bildir(metin: string): void {
+  /** Kullanıcı rozetli sekmeye girdi: haber görüldü (ekran açılırken kendi rozetini yeniden yazar). */
+  private rozetGoruldu(): void {
+    const ekran = /^#\/([a-z0-9_]+)/.exec(location.hash)?.[1];
+    if (ekran && this.rozetli.delete(ekran)) this.kabuk.rozet(ekran, null);
+  }
+
+  private ekranAdi(ad: string): string {
+    return this.sekmeler.find((s) => s.ad === ad)?.baslik ?? ad;
+  }
+
+  private bildir(metin: string, hata = false): void {
     this.bildirim.replaceChildren();
     const s = document.createElement("div");
     s.className = "kb-not";
     s.textContent = metin;
     this.bildirim.append(s);
+    this.bildirim.classList.toggle("hata", hata);
+    this.bildirim.setAttribute("role", hata ? "alert" : "status");
     this.bildirim.hidden = false;
-    window.setTimeout(() => (this.bildirim.hidden = true), 4000);
+    window.clearTimeout(this.bildirimZaman);
+    this.bildirimZaman = window.setTimeout(() => (this.bildirim.hidden = true), hata ? 9000 : 4000);
   }
 
   // ---------------------------------------------------------------- işlemler
@@ -725,7 +816,7 @@ class KabukOnYuz {
     } catch (e) {
       if (this.paletAcik()) this.hataGoster(e);
       else if (e instanceof KabukHatasi && e.kart) this.hataKartiGoster(e.kart);
-      else this.bildir(e instanceof Error ? e.message : String(e));
+      else this.bildir(e instanceof Error ? e.message : String(e), true);
     }
   }
 
@@ -742,7 +833,13 @@ class KabukOnYuz {
     if (not) this.bildir(not);
   }
 
+  /** Etkin ekranın kendi içinde geri alacağı adım varsa (ör. çizilmekte olan eskiz) önce o sorulur. */
+  private ekranUstlendi(yon: "geri" | "ileri"): boolean {
+    return !document.dispatchEvent(new CustomEvent("tezgah:geri-al", { detail: yon, cancelable: true }));
+  }
+
   private async geriAl(): Promise<void> {
+    if (this.ekranUstlendi("geri")) return;
     const etiket = this.durum?.geri_al;
     if (!etiket) return;
     await this.dene(async () => {
@@ -752,6 +849,7 @@ class KabukOnYuz {
   }
 
   private async yinele(): Promise<void> {
+    if (this.ekranUstlendi("ileri")) return;
     const etiket = this.durum?.yinele;
     if (!etiket) return;
     await this.dene(async () => {
@@ -772,7 +870,41 @@ class KabukOnYuz {
     });
   }
 
+  /** Kaydedilmemiş değişiklik varsa sorar; true: devam et. */
+  private birakOnayi(): Promise<boolean> {
+    if (!this.durum?.kirli) return Promise.resolve(true);
+    const kutu = document.createElement("dialog");
+    kutu.className = "kb-kutu";
+    kutu.setAttribute("aria-label", "Kaydedilmemiş değişiklikler");
+    const p = document.createElement("p");
+    p.textContent = `“${this.durum.ad}” projesinde kaydedilmemiş değişiklikler var. Devam ederseniz kaybolurlar.`;
+    const eylem = document.createElement("div");
+    eylem.className = "kb-eylem";
+    kutu.append(p, eylem);
+    document.body.append(kutu);
+    return new Promise((coz) => {
+      const ekle = (metin: string, deger: string, varsayilan: boolean) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.textContent = metin;
+        if (varsayilan) b.setAttribute("data-varsayilan", "");
+        b.addEventListener("click", () => kutu.close(deger));
+        eylem.append(b);
+        return b;
+      };
+      ekle("Kaydetmeden devam et", "devam", false);
+      const vazgec = ekle("Vazgeç", "", true);
+      kutu.addEventListener("close", () => {
+        kutu.remove();
+        coz(kutu.returnValue === "devam");
+      });
+      kutu.showModal();
+      vazgec.focus();
+    });
+  }
+
   private async yeni(): Promise<void> {
+    if (!(await this.birakOnayi())) return;
     await this.dene(async () => {
       await istek("/yeni", { ad: "adsız" });
       await this.sonrasi(null, null);
@@ -780,6 +912,7 @@ class KabukOnYuz {
   }
 
   private async ornek(ad: string): Promise<void> {
+    if (!(await this.birakOnayi())) return;
     await this.dene(async () => {
       await istek(`/ornek/${encodeURIComponent(ad)}`, {});
       await this.sonrasi(null, null);
@@ -812,9 +945,11 @@ class KabukOnYuz {
   /** Bir ekranın kendi ucundan sonra (A3 `degisiklikSonrasi`): son etkinin rozetleri ve proje çubuğu. */
   async ekranDegisti(): Promise<void> {
     await this.dene(async () => {
+      const imza = () => JSON.stringify([this.durum?.geri_al, this.durum?.son_etki]);
+      const onceki = imza();
       this.durum = await istek<ProjeDurumu>("");
       this.cubukCiz();
-      this.rozetle(this.durum.son_etki);
+      if (imza() !== onceki) this.rozetle(this.durum.son_etki); // görülmüş etki yeniden rozet olmaz
     });
   }
 
@@ -823,6 +958,11 @@ class KabukOnYuz {
   private tus(e: KeyboardEvent): void {
     if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
     const t = e.key.toLowerCase();
+    if (document.querySelector("dialog[open]")) {
+      if ("kzyso".includes(t)) e.preventDefault(); // soru yanıtlanmadan proje değişmez
+      return;
+    }
+    if (!this.menu.hidden) this.menuKapat(false);
     if (t === "k") {
       e.preventDefault();
       if (this.paletAcik()) this.paletKapat();
@@ -852,6 +992,16 @@ export function baslat(kabuk: Kabuk, komutlar: () => Komut[], tazele: () => Prom
   if (etkin) return;
   etkin = new KabukOnYuz(kabuk, komutlar, tazele);
   etkin.baslat();
+}
+
+/** Üst çubuktaki düğme: komut paletini açar. */
+export function paletiAc(): void {
+  etkin?.paletAc();
+}
+
+/** Palet, menü ya da iletişim kutusu açık mı (tuşlar ekranlara gitmesin). */
+export function katmanAcik(): boolean {
+  return etkin?.katmanAcik() ?? false;
 }
 
 /** Ekranların durum değiştiren isteklerinden sonra (A3 `degisiklikSonrasi` aboneliği). */

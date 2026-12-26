@@ -30,10 +30,11 @@ def ice_aktar(belge: dict, onbellek: Mapping[str, bytes]) -> None:
 
 
 def ozet() -> dict[str, float | str]:
-    """Etki kartı: iş sayısı ve toplam G-code satırı (SPEC 21; simülasyon gerektirmez)."""
+    """Etki kartı: toplam çevrim süresi [s] (SPEC 22; rozet ilk farkı gösterir), iş sayısı, G-code satırı."""
     with sunucu_25.KILIT:
+        sure = sum(sunucu_25.DEPO.is_json(ad)["sure"]["toplam"] for ad in TORNA_ISLERI)
         satir = sum(len(torna.gcode_satirlari(sunucu_25.DEPO.torna_isi(ad))[0]) for ad in TORNA_ISLERI)
-    return {"is_sayisi": len(TORNA_ISLERI), "gcode_satir": satir}
+    return {"sure_s": float(sure), "is_sayisi": len(TORNA_ISLERI), "gcode_satir": satir}
 
 
 # A3 is_kaydet: TornaIsi bu ekranın deposuna gider; adları /api/isler'de freze işlerinden sonra çıkar.

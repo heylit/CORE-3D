@@ -84,7 +84,7 @@ Büyük STEP / ağ parçalarında tarayıcıya giden üçgen sayısı sınırlan
 - [ ] K2 Eşitlik, dexel: aynı programlar `model = "dexel"` ile; aralık uçları 1e-12 mm, hacim rel 1e-12 — `test_perf_esitlik.py`
 - [ ] K3 Hareket birleştirme: aynı doğru üzerindeki 1000 kısa hareket tek harekete iniyor, kırık doğruda (sapma 1e-6) birleşme yok;
   birleşmiş ve birleşmemiş z-map aynı — `test_perf_esitlik.py`
-- [ ] K4 Hız: B1 ve B2, 0.1 mm z-map, CI çalıştırıcısında her biri < 10 s; ölçülen süre ve başlangıç çizgisi test çıktısına yazılıyor
+- [ ] K4 Hız: B1 ve B2, 0.1 mm z-map, CI çalıştırıcısında her biri < 10 s (B2 tek başına ölçülür: `@pytest.mark.tek_basina`, paralel işçilerle aynı anda koşmaz); ölçülen süre ve başlangıç çizgisi test çıktısına yazılıyor
   (`@pytest.mark.slow`) — `tests/cam/test_perf_hiz.py`
 - [ ] K5 BVH eşitliği: rastgele (sabit tohum) 10, 100, 1000 kutuda ve "uzun mil üstünde 500 halka" senaryosunda `Bvh.pairs` sort-and-sweep
   ile aynı liste; 09'un tüm testleri `broadphase = "bvh"` ile değişmeden yeşil — `tests/assy/test_bvh.py`

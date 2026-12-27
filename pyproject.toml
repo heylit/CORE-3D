@@ -34,6 +34,7 @@ pythonpath = ["."]
 markers = [
     "slow: uzun süren testler (pre-commit'te atlanır, pre-push ve ci.ps1'de çalışır)",
     "occt: build123d / OpenCascade gerektirir (kurulu değilse atlanır)",
+    "tek_basina: duvar saati ölçer; kapılar paralel takımdan sonra tek işçiyle ayrıca koşar",
 ]
 
 [tool.ruff]

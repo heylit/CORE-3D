@@ -48,5 +48,6 @@ def test_K4_B1_hiz():
 
 
 @pytest.mark.slow
+@pytest.mark.tek_basina
 def test_K4_B2_hiz():
     _olc("B2", benchref.b2())

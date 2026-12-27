@@ -77,11 +77,11 @@ jobs:
       - if: steps.degisen.outputs.belge != '1'
         run: ruff format --check .
       - if: steps.degisen.outputs.belge != '1'
-        run: echo gecici
+        run: pytest -n auto -rs --uygulanmamis-hata -m "not tek_basina"   # -n auto: fiziksel çekirdek başına işçi (xdist); logical denendi, 2 CPU'da 18 dk yerine 29,5 dk sürdü; -rs: atlananlar logda; NotImplementedError PR'da kırmızı (conftest.py)
         # rs274 testleri (gcode/post crosscheck, uçtan uca H5) yukarıdaki sarmalayıcıyla burada koşar
       - name: Süre testleri (tek başına)  # duvar saati ölçerler (SPEC 53 K4): paralel işçiler bittikten sonra koşar; -rP: süre logda
         if: steps.degisen.outputs.belge != '1'
-        run: for i in 1 2 3 4 5 6 7 8; do pytest -n 0 -rP -m tek_basina tests/cam/test_perf_hiz.py | grep -E "süresi|passed|failed" || true; done
+        run: pytest -n 0 -rP --uygulanmamis-hata -m tek_basina
 
   pytest-windows:
     if: github.event_name != 'pull_request'   # zorunlu kontrol değil; PR başına ~20 Windows dakikası tasarruf
@@ -115,7 +115,7 @@ jobs:
       - if: steps.degisen.outputs.belge != '1'
         run: pip install -e ".[dev,cad,viz,web,mesh]"
       - if: steps.degisen.outputs.belge != '1'
-        run: echo gecici
+        run: pytest -n auto -rs --uygulanmamis-hata -m "not tek_basina"   # ccx ve rs274 Windows'ta yok: o testler atlanır, Linux işi koşar
       - name: Süre testleri (tek başına)
         if: steps.degisen.outputs.belge != '1'
-        run: for i in 1 2 3 4 5 6 7 8; do pytest -n 0 -rP -m tek_basina tests/cam/test_perf_hiz.py | grep -E "süresi|passed|failed" || true; done
+        run: pytest -n 0 -rP --uygulanmamis-hata -m tek_basina

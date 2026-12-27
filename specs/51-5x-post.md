@@ -5,7 +5,7 @@
 > SPEC 31 (Sinumerik / Heidenhain biçimleyicileri; metin onaylı, kod henüz `main`'de değil), SPEC 41 (kinematik, `Frame`,
 > `machine_toolpath`; `main`'de), SPEC 42 (`linearize`, `inverse_time`; metin onaylı, kod yok), SPEC 44 (eksen sınırı
 > denetimi; metin onaylı, kod yok — yalnız K8 için). Dil sırası: **Sinumerik 840D sl → Heidenhain TNC 640 → Fanuc / MAPPS**.
-> Hedef tezgâhlar: 5 eksen freze (masa-masa B/C ya da kafa-masa), 5 eksen kafa-masa freze.
+> Hedef tezgâhlar: masa-masa (B/C) ve kafa-masa 5 eksen frezeler.
 
 ## Amaç
 41–42'nin ürettiği 3+2 ve eş zamanlı 5 eksen yollarını gerçek kontrolör diline yazmak ve kendi okuyucumuzla geri okuyup
@@ -98,7 +98,7 @@ F'ye bu bağıntıyla denetlenir. LinuxCNC `G43.4`, `TRAORI`, `M128` yorumlamaz;
   → `CamError` (satır numarasıyla).
 
 ## Kabul kriterleri
-Testlerde uydurma kinematikler: AC masa-masa, BC masa-masa (DMU tipi, B 45° eğik eksen dahil), BC kafa-masa; uydurma takım boyları.
+Testlerde uydurma kinematikler: AC masa-masa, BC masa-masa (B 45° eğik eksen dahil), BC kafa-masa; uydurma takım boyları.
 - [ ] K1 Biçim seçimi: tablodaki dört satırın her biri beklenen biçimi seçiyor; `meta` yokken çıkarım kuralı; `kinematics` yok →
   `CamError` — `tests/cam/test_post5_select.py`
 - [ ] K2 Döndürülmüş düzlem açıları: bilinen çerçeveler (`+Z`, X etrafında 30°, ZXZ (30°, 45°, 60°)) için `CYCLE800`,
@@ -127,8 +127,8 @@ Testlerde uydurma kinematikler: AC masa-masa, BC masa-masa (DMU tipi, B 45° eğ
 - Torna-freze B kafası çıkışı (B eksenli kafa): 49 + bu SPEC'in eki, ayrıca.
 
 ## Kararlar
-1. **Sinumerik `CYCLE800`**: güncel 840D sl (SINUMERIK Operate 4.x) parametre dizilimi varsayılır; hedef 5 eksen
-   tezgâhlarındaki döngü sürümü ve `_TC` veri kaydı adları profil girilene kadar doğrulanmamıştır (örnek profil
+1. **Sinumerik `CYCLE800`**: güncel 840D sl (SINUMERIK Operate 4.x) parametre dizilimi varsayılır; hedef
+   tezgâhlardaki döngü sürümü ve `_TC` veri kaydı adları profil girilene kadar doğrulanmamıştır (örnek profil
    `verified: false`). Koordinatör kararı 2026-10-18 14:59.
 2. **Heidenhain TCP**: TNC 640'ta `FUNCTION TCPM F TCP AXIS POS PATHCTRL AXIS` varsayılan; `M128` profilde seçenek
    (B0 `tcp = "tcpm" | "m128"`). Öneri kabul edildi (2 dakika kuralı).

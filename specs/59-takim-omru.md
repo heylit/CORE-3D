@@ -6,7 +6,7 @@
 > (torna simülasyonu ve süre, `cam/sim/lathe_time.py`; `main`'de), SPEC 32 (`cam/kuvvet.py` `Load.kind`; `main`'de),
 > SPEC 14 (`cam/cutting.py` `effective_diameter`; `main`'de). Çıktıyı okuyanlar: SPEC 38 (iş föyü), SPEC 58 (süre, maliyet
 > ve teklif; başka thread'in), SPEC 29 / 57 (plan).
-> Hedef tezgâhlar: 5 eksen freze, 5 eksen kafa-masa freze, 4 eksen yatay freze (freze); 2 eksen torna, Torna-freze (torna ve torna-freze).
+> Hedef tezgâhlar: 4 ve 5 eksen frezeler, torna ve torna-freze.
 
 ## Amaç
 Bir programın (bir veya birçok parça) her takımı ne kadar aşındırdığını hesaplamak ve kesici kenar ömrü dolmadan
@@ -146,5 +146,5 @@ Testlerde uydurma takım, uydurma malzeme kaydı (`C = 300`, `n = 0.25`) ve uydu
 2. Genişletilmiş Taylor (ilerleme ve derinlik üsleri) eklensin mi? Karar: hayır, ilk sürüm yalnız `Vc`; B2 kaydı yalnız `C, n`
    tutuyor ve kaynaklı `a, b` verisi az. Veri gelirse ek SPEC.
 3. Öneri yalnız iş föyüne mi yazılsın, yoksa programa takım değişimi de eklensin mi? Karar: yalnız öneri ve iş föyü; programı
-   değiştirmek 57 (otomatik CAM 2) ve kontrolör takım yönetimine (Sinumerik / MAPPS) bağlı ayrı bir iş.
+   değiştirmek 57 (otomatik CAM 2) ve kontrolör takım yönetimine bağlı ayrı bir iş.
 4. `D_lim` varsayılanı 0.8 mi? Karar: 0.8 ve iş föyünde görünür; kullanıcı tezgâh/malzeme başına değiştirebilir.

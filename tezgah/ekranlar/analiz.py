@@ -13,7 +13,7 @@ Uçlar:
     POST   /{ad}/sec              → {"ucgen": j} | {"silindir": {"nokta", "eksen", "r"}} → Analiz
     POST   /{ad}/kosul            → {"secim", "tur", "deger"} → Analiz
     DELETE /{ad}/kosul/{kimlik}   → Analiz
-    POST   /{ad}/ag               → {"h"} → Analiz (yeniden ağ)
+    POST   /{ad}/ag               → {"h", "order"?} → Analiz (yeniden ağ; order 1: tet4, 2: tet10)
     POST   /{ad}/coz              → Analiz (cozum dolu; aynı girdide önbellekten)
     POST   /{ad}/sonda            → {"p0", "p1", "n", "bilesen"} → ikili sonda (çözüm yoksa 422)
     POST   /{ad}/yakinsama        → Analiz (yakinsama dolu)
@@ -48,9 +48,9 @@ class _Durum:
 
 _kilit = threading.RLock()
 _durumlar: dict[str, _Durum] = {}
-# Ağ önbelleği: ağ yalnız (örnek, h, max_nodes) ile belirlenir (parça ve inceltme örneğe sabit);
+# Ağ önbelleği: ağ yalnız (örnek, h, order, max_nodes) ile belirlenir (parça ve inceltme örneğe sabit);
 # sıfırlamadan sonra da geçerlidir, bu yüzden sifirla() bunu boşaltmaz.
-_aglar: dict[tuple[str, float, int], ak.Ag] = {}
+_aglar: dict[tuple[str, float, int, int], ak.Ag] = {}
 
 
 def _durum(ad: str) -> _Durum:
@@ -62,7 +62,7 @@ def _durum(ad: str) -> _Durum:
 
 
 def _ag(ad: str, tanim: ak.AnalizTanimi) -> ak.Ag:
-    anahtar = (ad, float(tanim.h), int(tanim.max_nodes))
+    anahtar = (ad, float(tanim.h), int(tanim.order), int(tanim.max_nodes))
     if anahtar not in _aglar:
         try:
             _aglar[anahtar] = ak.ag_kur(tanim)
@@ -152,6 +152,8 @@ def yeniden_ag(ad: str, govde: dict) -> dict:
     with _kilit:
         d = _durum(ad)
         yeni = ak.h_degistir(d.tanim, govde["h"])
+        if "order" in govde:
+            yeni = ak.order_degistir(yeni, govde["order"])
         _ag(ad, yeni)  # ağ kurulamazsa (max_nodes) durum değişmez
         d.tanim = yeni
         return _json(ad)

@@ -9,9 +9,12 @@ SPEC 47c — Analiz ekranının örnek işleri (uydurma geometri; gizlilik kural
 - `konsol_kiris`: 200×20×20 çubuk; x = 0 yüzü tam mesnet; x = 200 yüzüne t = (0, 0, −2.5) MPa (P = 1000 N).
   Analitik: δ = P·L³/(3·E·I) ve Timoshenko δ_T.
 
+Örnekler tet10 (`order` = 2) ile açılır: h = 10'da kiriş sehimi Timoshenko'dan %0,7 sapar (tet4 h = 5: %16).
+
 Rijit cisim kilidinin düzlemleri: ağda y = 50 çizgisinde düğüm olması garanti değildir (gmsh yüzü serbest
-ağlar), bu yüzden y = 50 düzleminin toleransı ağ boyunun yarısıdır (`tol_h` = 0.5): x = 0 yüzünde
-y = 50'ye en çok h/2 uzaklıktaki düğümler. Kilit yalnız rijit cisim hareketini tutar; yük yolunu değiştirmez.
+ağlar), bu yüzden y = 50 düzleminin toleransı düğüm aralığının yarısıdır (`tol_h` = 0.5; aralık
+tet4'te h, tet10'da h/2): x = 0 yüzünde y = 50'ye en çok yarım aralık uzaklıktaki düğümler. Kilit yalnız
+rijit cisim hareketini tutar; yük yolunu değiştirmez.
 
 Parçalar `geometry.features` (OCCT) ile kurucular çağrılınca kurulur, import anında değil.
 """
@@ -92,9 +95,10 @@ def delikli_plaka() -> AnalizTanimi:
         ad="delikli_plaka",
         parca=parca,
         malzeme=CELIK,
-        h=5.0,
+        h=10.0,
+        order=2,
         Re=235.0,
-        refine=(Refine((100.0, 50.0, t / 2.0), 12.0, 1.25),),
+        refine=(Refine((100.0, 50.0, t / 2.0), 12.0, 2.5),),
         secimler=secimler,
         kosullar=kosullar,
         analitik=analitik,
@@ -135,7 +139,8 @@ def konsol_kiris() -> AnalizTanimi:
         ad="konsol_kiris",
         parca=parca,
         malzeme=CELIK,
-        h=5.0,
+        h=10.0,
+        order=2,
         secimler=secimler,
         kosullar=kosullar,
         analitik=analitik,

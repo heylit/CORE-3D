@@ -19,7 +19,6 @@ from typing import Annotated
 from fastapi import APIRouter, HTTPException, Path, Query
 from fastapi.responses import HTMLResponse, PlainTextResponse
 
-from atolye import maliyet as spec58
 from core.model import ModelError
 from malzeme.kutuphane import kutuphane
 from tezgah.mes import depo
@@ -115,12 +114,18 @@ def _hesap(mes_id: str) -> depo.MaliyetGirdisi:
         return depo.maliyet_girdisi(_guncel(), mes_id)
 
 
+def _spec58():
+    from atolye import maliyet  # build123d'yi yükler; açılış beklemesin
+
+    return maliyet
+
+
 @contextmanager
 def _spec58_hatasi() -> Iterator[None]:
     """malzeme.model.ModelError çekirdeğinkinden ayrı sınıf; 422 işleyicisi yalnız çekirdeğinkini tanır."""
     try:
         yield
-    except spec58.ModelError as e:
+    except _spec58().ModelError as e:
         raise ModelError(str(e)) from e
 
 
@@ -130,10 +135,10 @@ def _spec58_hatasi() -> Iterator[None]:
 def sure(mes_id: MesId) -> Sure:
     g = _hesap(mes_id)
     with _spec58_hatasi():
-        varsayilan = spec58.ucretleri_oku().varsayilan_sureler
+        varsayilan = _spec58().ucretleri_oku().varsayilan_sureler
     eksik = [ad for ad in ("yukle_s", "hazirlik_s") if ad not in varsayilan]
     if eksik:
-        raise ModelError(f"Varsayılan süre yok: {spec58.VARSAYILAN_YOL} → varsayilan_sureler.{eksik[0]}")
+        raise ModelError(f"Varsayılan süre yok: {_spec58().VARSAYILAN_YOL} → varsayilan_sureler.{eksik[0]}")
     B = len(g.foy.setups)
     t_isleme = float(sum(s.time for s in g.foy.setups))
     t_yukle, t_hazirlik = B * varsayilan["yukle_s"], B * varsayilan["hazirlik_s"]
@@ -151,9 +156,9 @@ def maliyet(mes_id: MesId) -> Maliyet:
     if g.is_emri.malzeme_id is None:
         raise ModelError(f"İş emri {mes_id}: malzeme_id boş; maliyet için malzeme gerekli")
     with _spec58_hatasi():
-        ucretler = spec58.ucretleri_oku()
+        ucretler = _spec58().ucretleri_oku()
         malz = kutuphane().get(g.is_emri.malzeme_id)
-        m = spec58.maliyet(g.foy, [g.profil] * len(g.foy.setups), g.stok, malz, ucretler, g.is_emri.adet)
+        m = _spec58().maliyet(g.foy, [g.profil] * len(g.foy.setups), g.stok, malz, ucretler, g.is_emri.adet)
     return Maliyet.model_validate(asdict(m))
 
 

@@ -28,14 +28,17 @@ from collections.abc import Callable
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ValidationError
 
-from atolye import dnc
 from cam.model import AxisLimits, CamError, MachineProfile, Tool, ToolHolder, Toolpath
 from cam.post import builtin_machines, dialect_for, load_machine, post, save_machine
 from tezgah import SEMA, depo, kopru
+
+if TYPE_CHECKING:
+    from atolye import dnc
 
 router = APIRouter()
 
@@ -239,6 +242,8 @@ def hedef_sil(h: HedefAdi) -> dict:
 
 @router.get("/gonder/kayitlar")
 def kayitlar() -> dict:
+    from atolye import dnc  # build123d'yi yükler; açılış beklemesin
+
     return {"sema": SEMA, "kayitlar": dnc.kayitlari_oku(KAYIT)[:-11:-1]}
 
 
@@ -305,6 +310,8 @@ def _olc(tanim: kopru.IsTanimi, m: MachineProfile, olcu: Olcu | None) -> tuple[l
 
 def _hazirla(ad: str, m: MachineProfile, program_no: int, olcu: Olcu | None) -> Callable[..., dnc.Gonderim]:
     """`ad` işinin programını `m` diliyle üretir; dönen fonksiyon onu `dnc.gonder` ile bir klasöre yazar."""
+    from atolye import dnc
+
     tanim = _is(ad)
     ops, kurulum, fark = _olc(tanim, m, olcu)
     metin = post(ops, m, setup=kurulum, program_no=program_no, safe_z=tanim.safe_z, length_offsets=fark)

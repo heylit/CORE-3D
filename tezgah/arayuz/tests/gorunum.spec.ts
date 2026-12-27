@@ -235,8 +235,6 @@ test.describe("SPEC 65b Görünüm sekmesi @slow", () => {
     expect(sGovde, "metalde yansıma var").toBeGreaterThan(sBlok);
   });
 
-  // index.html bugün Google Fonts yüklüyor (65b'den bağımsız; Tezgah ayrı PR'la kaldıracak). Katı K8 o PR'a kadar
-  // beklenen hatadır; PR girince test geçer, test.fail kırmızı olur ve işaret kaldırılır.
   const YAZI_TIPI = new Set(["fonts.googleapis.com", "fonts.gstatic.com"]);
 
   async function cevrimdisiGezinti(page: Page): Promise<void> {
@@ -247,7 +245,6 @@ test.describe("SPEC 65b Görünüm sekmesi @slow", () => {
   }
 
   test("K8 çevrimdışı (katı): 127.0.0.1 dışına hiç istek yok", async ({ page }) => {
-    test.fail(true, "index.html Google Fonts kaldırılınca");
     await uygulanmamissaDus(page);
     await cevrimdisiGezinti(page);
     expect(disIstekler).toEqual([]);

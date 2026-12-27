@@ -41,6 +41,7 @@ import threading
 import weakref
 from functools import cache
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import numpy as np
 from fastapi import APIRouter, HTTPException
@@ -50,16 +51,16 @@ from pydantic import BaseModel
 from cam.library import load_library
 from cam.model import CamError, Stock
 from core.model import ModelError
-from geometry.part import GeometryError, Part
-from tezgah import SEMA, depo, kopru, model_kopru
-from tezgah import fark as _fark
-from tezgah import tutamak as _tutamak
-from tezgah.artimli import Onbellek
+from tezgah import SEMA, depo, kopru
 from tezgah.ekranlar import Ekran
 from tezgah.ekranlar.model import EKRAN as MODEL
 from tezgah.komut import KomutError, yerlestir
 from tezgah.komut import cozumle as _cozumle
 from tezgah.sarma import Sarici
+
+if TYPE_CHECKING:
+    from geometry.part import Part
+    from tezgah.artimli import Onbellek
 
 router = APIRouter()
 IKILI = "application/octet-stream"
@@ -69,8 +70,33 @@ STOK_PAYI = 1.0  # mm, XY ve üst stok payı (alt 0)
 
 _kilit = threading.Lock()
 _kilit_plan = threading.Lock()  # önbellek ve OCCT kurulumu aynı anda tek istekten
-_ONBELLEK = Onbellek()
 _SARICI: dict[int, Sarici] = {}  # id(tanim) → Sarici; tanım silinince temizlenir
+
+
+# build123d'yi yükleyen modüller ilk kullanımda yüklenir: sunucunun açılışı onları beklemez.
+@cache
+def _onbellek() -> Onbellek:
+    from tezgah.artimli import Onbellek
+
+    return Onbellek()
+
+
+def _tutamak():
+    from tezgah import tutamak
+
+    return tutamak
+
+
+def _fark():
+    from tezgah import fark
+
+    return fark
+
+
+def _geometri_hatasi() -> type[ValueError]:
+    from geometry.part import GeometryError
+
+    return GeometryError
 
 
 class CozumleIstek(BaseModel):
@@ -173,16 +199,16 @@ def _model_al(model_adi: str) -> dict:
 
 def _kurulur(model: dict) -> Part | None:
     """Kurulamayan model → GeometryError; yalnız eskizden oluşan model geçerlidir (katı None)."""
-    parca, r = _ONBELLEK.insa(model)
+    parca, r = _onbellek().insa(model)
     if r.hata is not None:
-        raise GeometryError(f"Model kurulamadı: adım {r.hata.kimlik!r}: {r.hata.hata}")
+        raise _geometri_hatasi()(f"Model kurulamadı: adım {r.hata.kimlik!r}: {r.hata.hata}")
     return parca
 
 
 def _kati(model: dict) -> Part:
     parca = _kurulur(model)
     if parca is None:
-        raise GeometryError("Model katı üretmedi")
+        raise _geometri_hatasi()("Model katı üretmedi")
     return parca
 
 
@@ -190,8 +216,8 @@ def _plan(model: dict):
     (x0, y0, z0), (x1, y1, z1) = _kati(model).bbox
     a = STOK_PAYI
     stok = Stock(x0 - a, y0 - a, z0, x1 + a, y1 + a, z1 + a)
-    _, plan, _ = _ONBELLEK.insa_ve_planla(model, stok, _kutuphane(), MALZEME)
-    return plan, _fark.islem_sureleri(plan)
+    _, plan, _ = _onbellek().insa_ve_planla(model, stok, _kutuphane(), MALZEME)
+    return plan, _fark().islem_sureleri(plan)
 
 
 def _fark_hesapla(eski: dict, yeni: dict) -> dict:
@@ -200,10 +226,10 @@ def _fark_hesapla(eski: dict, yeni: dict) -> dict:
     for ad, m in (("Önceki", eski), ("Yeni", yeni)):
         try:
             planlar.append(_plan(m))
-        except (CamError, GeometryError, ModelError) as e:
+        except (CamError, _geometri_hatasi(), ModelError) as e:
             return {"fark": None, "plan_hata": f"{ad} modelin planı yapılamadı: {e}"}
     (p_e, t_e), (p_y, t_y) = planlar
-    return {"fark": _fark.fark_json(_fark.plan_farki(p_e, p_y, t_e, t_y)), "plan_hata": None}
+    return {"fark": _fark().fark_json(_fark().plan_farki(p_e, p_y, t_e, t_y)), "plan_hata": None}
 
 
 @router.post("/uygula")
@@ -226,14 +252,14 @@ def uygula(i: UygulaIstek):
 def tutamaklar(k: int | None = None) -> dict:
     m = MODEL.disa_aktar()
     with _kilit_plan:
-        T = _tutamak.tutamaklar(m, k, _ONBELLEK)
-    return {"sema": SEMA, "model_adi": m.get("ad"), "tutamaklar": [_tutamak.tutamak_json(t) for t in T]}
+        T = _tutamak().tutamaklar(m, k, _onbellek())
+    return {"sema": SEMA, "model_adi": m.get("ad"), "tutamaklar": [_tutamak().tutamak_json(t) for t in T]}
 
 
 @router.post("/surukle")
 def surukle(i: SurukleIstek) -> dict:
     eski = _model_al(i.model_adi)
-    yeni, degisen = _tutamak.surukle(eski, i.adim, i.olcu, i.deger)
+    yeni, degisen = _tutamak().surukle(eski, i.adim, i.olcu, i.deger)
     with _kilit_plan:
         _kurulur(yeni)
         f = _fark_hesapla(eski, yeni) if i.plan else {"fark": None, "plan_hata": None}
@@ -242,7 +268,9 @@ def surukle(i: SurukleIstek) -> dict:
 
 @router.post("/surukle/ag")
 def surukle_ag(i: SurukleAgIstek) -> Response:
-    yeni, _ = _tutamak.surukle(_model_al(i.model_adi), i.adim, i.olcu, i.deger)
+    from tezgah import model_kopru
+
+    yeni, _ = _tutamak().surukle(_model_al(i.model_adi), i.adim, i.olcu, i.deger)
     n = len(yeni["adimlar"])
     if i.k is not None and not 0 <= i.k <= n:
         raise HTTPException(422, f"Geçmişte {i.k}. adım yok (0..{n})")
@@ -255,7 +283,7 @@ def _sifirla() -> None:
     with _kilit:
         _SARICI.clear()
     with _kilit_plan:
-        _ONBELLEK.temizle()
+        _onbellek.cache_clear()
 
 
 EKRAN = Ekran(ad="komut", baslik="Komut", sira=90, router=router, sifirla=_sifirla)

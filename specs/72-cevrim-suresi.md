@@ -7,8 +7,8 @@
 > (`cam/multiaxis/indexed.py` `machine_toolpath`, `linearize.py`; `main`'de), SPEC 29 (`MillPlan`, `TurnPlan`; `main`'de).
 > Kullanan: **SPEC 58** (süre, maliyet ve teklif; "Sonraki yol haritası (Dalga 5)" thread'inin hattı) bu SPEC'in `CycleTime`
 > çıktısını okur. 58'in maliyet kuralları burada yoktur.
-> Hedef tezgâhlar: 5 eksen freze, 5 eksen kafa-masa freze, 4 eksen yatay freze, 2 eksen torna, Torna-freze. Varsayılan kontrolörler:
-> Sinumerik 840D sl, Heidenhain TNC 640; torna ve torna-frezede Fanuc tabanlı.
+> Hedef tezgâhlar: 4 ve 5 eksen frezeler, torna ve torna-freze. Varsayılan kontrolörler:
+> Sinumerik ve Heidenhain; torna ve torna-frezede Fanuc tabanlı.
 
 ## Amaç
 SPEC 05'in süre modeli her hareketi **tam duruşla** ve **sonsuz sarsıntıyla** (ivme anında açılır) hesaplar; köşelerde
@@ -79,7 +79,7 @@ iş mili hızlanma süresini doğurmaz (sürekli izleme varsayımı, Kapsam dı�
 - **Takım değişimi** `t_tc` (talaştan talaşa, s); torna tareti için `t_taret` (istasyon başına sabit).
 - **İş mili hızlanması:** devir `n₀ → n₁` için `t = |n₁ − n₀| / ṅ` (`ṅ` dev/dk/s); `M3`/`M4` kalkış `n₀ = 0`, `M5` duruş.
   Takım değişimiyle örtüşen kısım bir kez sayılır: `max(t_tc, t_iş_mili)` (Açık soru 4).
-- **Bağlama** `t_bağlama` her `Setup` için (kullanıcı girer, varsayılan 0); **palet** değişimi `t_palet` (4 eksen yatay freze).
+- **Bağlama** `t_bağlama` her `Setup` için (kullanıcı girer, varsayılan 0); **palet** değişimi `t_palet` (paletli yatay freze).
 - **Program başı / sonu** `t_sabit` (referansa gitme, kapı vb.).
 
 ### 9. Kalibrasyon
@@ -164,7 +164,7 @@ Testlerde uydurma tezgâh değerleri; beklenen değerin kaynağı test yorumunda
 1. Zaman verileri (ivme, sarsıntı, takım değişimi, iş mili ivmesi, palet) nerede dursun? Seçenekler: (a) `MachineProfile`'a
    yeni alanlar (ayrı arayüz PR'ı + test thread'i), (b) 72'nin kendi `zaman` JSON dosyası, `MachineProfile.name` ile eşli.
    Karar: (b), arayüz değişmeden başlar; değerler oturunca ileride (a) ile birleştirilir.
-2. tezgâhlarının gerçek ivme / sarsıntı değerleri bilinmiyor. Karar: örnek profiller açıkça "uydurma, ölçülmedi"
+2. Hedef tezgâhların gerçek ivme / sarsıntı değerleri bilinmiyor. Karar: örnek profiller açıkça "uydurma, ölçülmedi"
    işaretli; kullanıcı her tezgâhta 2–3 programın gerçek süresini girip `k`'yı kalibre eder; `verified` yalnız kullanıcı.
 3. İleri bakış ufku: sınırsız mı, kontrolör tamponu kadar mı (ör. 840D sl'de yüzlerce blok)? Karar: varsayılan sınırsız,
    profil başına `lookahead` alanıyla kısıtlanabilir.

@@ -5,7 +5,7 @@
 > Bağımlılık (kod): **B0** (`CAxis`, `Turret`, `Move.c`, `Toolpath.coord/cyl_r/station`; "CAM model arayüzü" thread'i, A0 / PR #107'den
 > sonra), SPEC 21 (torna G-code, `main`'de), SPEC 22 (torna simülasyonu, `RadialMap`, `main`'de), SPEC 43 (tri-dexel; SPEC metni
 > onaylı, kod henüz `main`'de değil), SPEC 30 (blok planı, `main`'de), SPEC 31 (Sinumerik; kod henüz `main`'de değil).
-> Hedef tezgâhlar: Torna-freze, 2 eksen torna (canlı takımlı, Y eksenli). Dil sırası: Sinumerik 840D sl → Fanuc / MAPPS.
+> Hedef tezgâhlar: torna-freze ve canlı takımlı, Y eksenli torna. Dil sırası: Sinumerik 840D sl → Fanuc / MAPPS.
 
 ## Amaç
 Torna tezgâhında, iş milini **C ekseni** olarak kullanıp canlı takımla frezeleme ve delme yollarını üretmek, simüle etmek
@@ -133,9 +133,9 @@ Testlerde uydurma geometri ve uydurma `ORNEK-NTX` profili; beklenen değerin kay
 - Diş: SPEC 52. Otomatik ilerleme düşürme (polar merkez yakını), takım ofsetleri / taret ölçüleri.
 
 ## Kararlar (2026-10-18, açık soruların önerilen cevapları)
-1. Kontrolör: Torna-freze ve 2 eksen torna için **Fanuc tabanlı** kontrolör varsayılır. Örnek profiller (`ORNEK-NTX`) uydurma kalır;
+1. Kontrolör: torna-freze ve canlı takımlı torna için **Fanuc tabanlı** kontrolör varsayılır. Örnek profiller (`ORNEK-NTX`) uydurma kalır;
    kullanıcı kendi profilini girer. C ekseni / canlı takım M kodları profilden gelir (`CAxis.m_on/m_off`); Fanuc tarafındaki
-   tablo MAPPS kılavuzundan doğrulanana kadar "taslak" sayılır. Sinumerik tarafında CYCLE800 / TRANSMIT için 840D sl güncel
+   tablo kontrolör kılavuzundan doğrulanana kadar "taslak" sayılır. Sinumerik tarafında CYCLE800 / TRANSMIT için 840D sl güncel
    sürüm biçimi varsayılır.
 2. Polar modda merkezden geçen hareket (`h < 1e-9`): **`CamError`** (uyarı değil).
 3. Fanuc `G12.1`'de X **çap** olarak yazılır (varsayılan); kullanıcının tezgâhında kuru çalıştırmayla doğrulanır (SPEC 48).

@@ -2,7 +2,7 @@
 
 > **Durum: ONAYLANDI** (2026-10-18, kullanıcının 2 dakika kuralıyla; koordinatör önerisi). Dalga 6, hat G3.
 > Bağımlılık (kod): **B0** (`PathMeta`, PR #116), SPEC 41, 42, 43, 44, 06 (`main`'de), SPEC 06b (torik uç drop-cutter,
-> PR #45) — yalnız K6–K7 için. Hedef tezgâhlar: 5 eksen freze, 5 eksen kafa-masa freze (masa-masa ve kafa-masa).
+> PR #45) — yalnız K6–K7 için. Hedef tezgâhlar: masa-masa ve kafa-masa 5 eksen frezeler.
 
 ## Amaç
 SPEC 42'nin bilerek kapsam dışı bıraktığı dört işi eklemek: (1) **5 eksen kaba**: birden çok yönelimde (3+2) stok bilinçli

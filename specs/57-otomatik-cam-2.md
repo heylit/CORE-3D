@@ -7,8 +7,8 @@
 > `from_normal`, `local_stock`, `local_mesh`; `Kinematics`, `RotaryAxis`; `main`'de), SPEC 40 (`cam/torna_ek.py`:
 > `flip_profile`; `main`'de), SPEC 30 (`MachineProfile`; `main`'de), SPEC 10 (montaj-CAM ve bağlama kütüphanesi: `Fixture`
 > gövdeleri; Dalga 5 H9, kodu henüz `main`'de değil — yalnız K9 için), SPEC 72 (süre; isteğe bağlı maliyet ağırlıkları).
-> Hedef tezgâhlar: 5 eksen freze ve 5 eksen kafa-masa freze (3+2), 4 eksen yatay freze (yatay, B tablalı), 2 eksen torna ve Torna-freze
-> (torna, ters bağlama). Varsayılan kontrolörler: Sinumerik 840D sl, Heidenhain TNC 640; torna ve torna-frezede Fanuc tabanlı.
+> Hedef tezgâhlar: masa-masa ve kafa-masa 5 eksen freze (3+2), 4 eksen yatay freze (B tablalı), torna ve torna-freze
+> (ters bağlama). Varsayılan kontrolörler: Sinumerik ve Heidenhain; torna ve torna-frezede Fanuc tabanlı.
 
 ## Amaç
 SPEC 29 parçayı **yalnız üstten** ve en çok **iki bağlamayla** (ikincisi yalnız alt yüz alma) planlar; stok ve bağlamayı
@@ -47,7 +47,7 @@ o bağlamada ulaşılabilen yönler `R(c)`:
 - **Masa-masa / kafa-masa 5 eksen** (41 `Kinematics`): `R(c) = {d : ∠(d, −c) ≤ θ_max, d ≠ c}`, `θ_max` devrilir eksenin
   sınırından (`RotaryAxis.min/max`) ve 44'ün eksen sınırı denetiminden; döner tabla (C) sınırsız varsayılır, sınırlıysa `R`
   daralır.
-- **Yatay, tek döner tabla** (4 eksen yatay freze, B ekseni tablanın normaline paralel): `R(c) = {d : d ⊥ c}` (iş mili yataydır, tabla
+- **Yatay, tek döner tabla** (B ekseni tablanın normaline paralel): `R(c) = {d : d ⊥ c}` (iş mili yataydır, tabla
   dönünce `c`'ye dik yönlerin hepsi; açı aralığı `B` sınırıyla kısılır).
 - **Fikstür engeli:** mengene çene üstü `z_c`; yerel çerçevede tabanı `z_c + clearance` altında kalan yan özellik bu bağlamada
   ulaşılamaz (`cene_engeli`). Ayna (torna) bölüm 6'da.
@@ -81,7 +81,7 @@ yakın profil bölümü işlenemez. Kural: profilde boyu `≥ g_t` olan silindir
 bağlamanın kavrama yüzü seçilir (yumuşak çene, işlenmiş çap); birinci bağlama o bölümü ve aynadan uzak tarafı işler, parça
 `flip_profile(profile, z_ref)` (40) ile ters çevrilir, kalan taraf ikinci bağlamada `plan_turn` ile planlanır. Uygun silindirik
 bölüm yoksa `kavrama_yuzeyi_yok`. Tek bağlamada bütün profil işlenebiliyorsa (çubuktan, parça boyu `+ g_t` kadar uzun stok ve
-kesme kanalı) ters bağlama yapılmaz. Torna-freze'de karşı iş mili devri (bağlamayı elle sökmeden) Açık soru 4.
+kesme kanalı) ters bağlama yapılmaz. Torna-frezede karşı iş mili devri (bağlamayı elle sökmeden) Açık soru 4.
 
 ### 7. Doğrulama
 Her bağlama 29 `plan_verify` (`verify_mill` / `verify_turn`) ile simüle edilir; bağlama `k`'nın başlangıç stoğu bağlama
@@ -144,7 +144,7 @@ Testlerde uydurma geometri ve uydurma katalog; beklenen değerin kaynağı test 
   3; (d) iki yönelimde aynı takım: `N_tc = 1`, `N_rot = 1` — `tests/cam/plan2/test_sira.py`
 - [ ] K8 Sıralama doğruluğu: rastgele DAG'larda (`n ≤ 10`) DP sonucu bütün topolojik sıraların kaba kuvvet en iyisine eşit;
   sezgisel sonuç her zaman ≤ 29 sırası ve DAG'ı ihlal etmiyor; döngülü DAG `CamError` — `test_sira.py`
-- [ ] K9 Uçtan uca freze: üstte cep, iki yanda delik, altta yüz alma olan uydurma parça, DMU benzeri uydurma profil → 2 bağlama,
+- [ ] K9 Uçtan uca freze: üstte cep, iki yanda delik, altta yüz alma olan uydurma parça, masa-masa 5 eksen uydurma profil → 2 bağlama,
   ilkinde 3 yönelim; her bağlama `verify_mill` ile çakmasız ve `check_setup` temiz; G-code her bağlama için ayrı program;
   3 eksen profiliyle aynı parça 4 bağlama — `test_plan_auto.py`
 - [ ] K10 Torna ters bağlama: iki ucunda farklı çap kademesi olan mil, `g_t = 20`: en büyük çaplı ≥ 20 mm silindir ikinci kavrama
@@ -168,5 +168,5 @@ Testlerde uydurma geometri ve uydurma katalog; beklenen değerin kaynağı test 
    yönelim listesini kendisinin vermesi önerilir.
 3. Bağlama 2 ve sonrasının başlangıç stoğu 3 eksende z-map ile tam temsil edilemez (yan yüzler). Karar: döner eksenli ya da çok
    yönlü planda 43 tri-dexel zorunlu; 43 yoksa her bağlama ham stokla doğrulanır ve not düşülür.
-4. Torna-freze'de karşı iş miliyle parça devri ayrı bağlama mı sayılsın? `MachineProfile`'da karşı iş mili bilgisi yok (arayüz PR'ı
+4. Torna-frezede karşı iş miliyle parça devri ayrı bağlama mı sayılsın? `MachineProfile`'da karşı iş mili bilgisi yok (arayüz PR'ı
    gerekir). Karar: şimdilik iki bağlama sayılır ve plan notu "karşı iş mili devri uygun" düşer; alan ayrı arayüz PR'ında.

@@ -11,8 +11,9 @@
 - **Yeniden klonlayın.** Commit kimlikleri değişti; eski klonu ya da eski dalları buraya push veya merge etmeyin.
 - **PR numaraları** bu belgede, `durum/` dosyalarında ve commit mesajlarında eski 3D-CORE deposuna aittir.
   Belgelerdeki commit kimlikleri de oranındır.
-- **Taşınan dallar:** `main` ve 140, 144, 148, 149'un dalları. Burada açık PR'ları yok.
-- **Taşınmayanlar:** 158'in yedek dalı ve aşağıdaki tablodaki dört test dalı. Bunlar için eski depoya erişim gerekir.
+- **Taşınan dallar:** `main`, 140, 144, 148 ve 149'un iş dalları, bunların test dalları ve kod yamaları. Burada
+  açık PR'ları yok. Yarım kalan işler için eski depo gerekmez.
+- **Taşınmayanlar:** 158'in 18 Ekim yedeğinin kalanı ve bitmiş işlerin dalları; yalnız eski depoda.
 
 ## Durum
 26–27 Aralık'ta main'e 45 PR birleştirildi; 87, 145, 151 ve 157 de içerikleri girince kendiliğinden kapandı. Test sayıları o günkü main'e (eski depoda b577d7b) aittir; sonra yalnız belgeler ve bir belge testi değişti (184, 185).
@@ -31,22 +32,17 @@ G-code yalnız simülatörlerle denendi, hiçbir çıktı gerçek tezgâhta kesi
 - **Diğer:** MES bağlantısı (135); proje dosyası sürümü (150); çevrim süresi (143); süre, maliyet ve teklif (139, 181); takım ömrü (137); hata mesajları (146); Windows kurulumu (166); "geri" kesim düzeltmesi (175); sürüm sabitleme ve numba (159, 153); test altyapısı (156, 168, 183).
 
 ## Yarım kalan işler ve sıradaki adım
-İş dalları bu depodadır. Test dalları ve kod yamaları **yalnız eski 3D-CORE deposundadır**.
+Dalların hepsi bu depodadır. Kod yamaları `claude/yarim-is-yamalari` dalında; nasıl alınacağı o dalın `OKU.md` dosyasında.
 
-| Eski PR | Ne | Bu depodaki dal | Test dalı (eski depo) | Sıradaki adım |
+| Eski PR | Ne | İş dalı | Test dalı | Sıradaki adım |
 |---|---|---|---|---|
-| 140 | SPEC 69 mekanizma dinamiği | `claude/project-thread-fe0oon` (iskelet) | `claude/project-thread-71up4b` | Testleri al, yamayı uygula. |
-| 144 | SPEC 65a serbest yüzey | `claude/project-thread-8dzgzc` (iskelet ve testler) | `claude/project-thread-qqxkwb` (`test_bspline_yuzey.py` farklı) | Testleri güncelle, yamayı uygula. |
-| 148 | SPEC 68c harmonik analiz | `claude/spec-45-modal-xigwto` (iskelet ve testler) | `claude/project-thread-p8ds2u` (`test_frf_cubuk.py` farklı) | FEM dosyaları değişti: önce main'i merge et, sonra testleri güncelle ve yamayı uygula. |
-| 149 | SPEC 71 tırlama kararlılığı | `claude/spec-07-montaj-agaci-ejmdg5` (iskelet) | `claude/project-thread-6bgsys` (f8a2874) | Testleri al, kodu yaz. |
+| 140 | SPEC 69 mekanizma dinamiği | `claude/spec-69-yerel` (testler ve birkaç düzeltme içeride); ilk iskelet `claude/project-thread-fe0oon` | `claude/project-thread-71up4b` (34f698c: K7 testi) | K7 testini al, `spec-69-kod.patch`'i uygula. |
+| 144 | SPEC 65a serbest yüzey | `claude/project-thread-8dzgzc` (iskelet ve testler) | `claude/project-thread-qqxkwb` (9f20714: `test_bspline_yuzey.py` düzeltmesi) | Test düzeltmesini al, `spec-65a-kod.patch`'i uygula. |
+| 148 | SPEC 68c harmonik analiz | `claude/spec-45-modal-xigwto` (iskelet ve testler) | `claude/project-thread-p8ds2u` (4e34b29: `test_frf_cubuk.py` düzeltmesi) | Test düzeltmesini al, `spec-68c-kod.patch`'i uygula, sonra main'i merge et (FEM dosyaları değişti). |
+| 149 | SPEC 71 tırlama kararlılığı | `claude/spec-07-montaj-agaci-ejmdg5` (iskelet) | `claude/project-thread-6bgsys` (37560d8) | Testleri al, kodu yaz. |
 
-140, 144 ve 148'in kodunun tek kopyası eski depoda, 158'in dalındadır (`claude/yedek-durdurma-tck6s4`,
-`yedek/2026-10-18/` altında). Bu üç iş bitmeden o dal silinmemeli.
-- **140:** `bekleyen/spec-69/`
-- **144:** `spec-taslak/dalga-7/65a-kod.patch`
-- **148:** `bekleyen/spec-68c/68c-kod.patch`
-
-Eski depodan dal merge etmeyin; yalnız gereken test dosyalarını ve yamaları alın.
+Test commit'lerini cherry-pick ile alın; `Claude-Session` izi korunmalı (bağımsızlık kapısı). Yamaların bu dallara
+uygulandığı denendi, testler yamalarla yeniden koşulmadı.
 
 ## Kapatılan eski PR'lar
 Kullanıcının onayıyla 161 (yerini 169 aldı) ve 155 (yerini 163 aldı) kapatıldı. Dalları eski depoda duruyor.

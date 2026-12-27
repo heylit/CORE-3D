@@ -7,6 +7,8 @@ echo "[pre-push] ruff..."
 "$PY" -m ruff format --check . || { echo "X Biçim hatası, push iptal. Düzeltmek için: ruff format ."; exit 1; }
 
 echo "[pre-push] TÜM testler (slow dahil)..."
-"$PY" -m pytest -q || { echo "X Testler geçmedi, push iptal."; exit 1; }
+"$PY" -m pytest -q -m "not tek_basina" || { echo "X Testler geçmedi, push iptal."; exit 1; }
+# Süre ölçen testler, paralel işçiler (PYTEST_ADDOPTS="-n 4") bittikten sonra tek başına koşar.
+"$PY" -m pytest -q -n 0 -m tek_basina -rP || { echo "X Süre testi geçmedi, push iptal."; exit 1; }
 
 echo "[pre-push] tamam, gönderiliyor."

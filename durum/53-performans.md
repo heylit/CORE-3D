@@ -3,8 +3,9 @@
 Dal: `claude/spec-05-cam-sim-ch33p2` · Oturum: bulut
 
 ## Sıradaki adım
-numba pyproject PR'ı (#153) birleşince main alınacak; ayrı test oturumunun `test_K4_B2_hiz` xfail kaldırma
-commit'i cherry-pick edilecek; CI ölçümü (B2) buraya yazılacak; pytest + kapi yeşilse birleştirme.
+PR #120 main'de. B2 hız testi `tek_basina` işaretiyle, paralel takımdan sonra ayrı adımda koşar (CI ve pre-push).
+Linux payı dar (%5-8): yavaş bir çalıştırıcıda yine 10 s aşılabilir. Sınır değişikliği SPEC 53 K4 değişikliğidir,
+kullanıcı kararı ister; öbür yol B2'yi hızlandırmak.
 
 ## Ölçümler (0.1 mm z-map, bulut oturumu; bu makinede bellek sayfa hataları pahalı, CI daha hızlı olmalı)
 | Program | Yol | Süre | Not |
@@ -13,7 +14,9 @@ commit'i cherry-pick edilecek; CI ölçümü (B2) buraya yazılacak; pytest + ka
 | B1 | yeni | 9.6 s | z-map eski yolla bit düzeyinde aynı |
 | B2 | eski | ölçülmedi | 0.5 mm'de bile 384 s (70 319 hareket, altın oran araması) |
 | B2 | yeni | 70–103 s | fark ≤ 1.4e-14 mm; 39 s zarf, ~30 s olay kaydı/yerleştirme |
-| CI (`ubuntu-latest`) | — | — | `test_perf_hiz.py` çıktısından yazılacak |
+| CI (`ubuntu-latest`) | yeni, B2 tek başına | 9.20–9.45 s | 2026-12-27, 8 ölçüm, tek çalıştırıcı; paralel takım içinde 10.11 ve 10.27 s ile düştü |
+| CI (`windows-latest`) | yeni, B2 tek başına | 5.12–5.24 s | 2026-12-27, 8 ölçüm, tek çalıştırıcı; paralel takım içinde 11.72 s ile düştü |
+| Bulut oturumu (4 çekirdek) | yeni, B2 tek başına | 8.57–10.03 s | 2026-12-27; sınırda, pre-push yer yer düşebilir |
 
 ## numba yolu (kullanıcı onayı 2026-10-18 17:57 UTC: "SPEC 53 için numba bağımlılığını onaylıyorum")
 - `cam/sim/hizli.py`: z-haritası + düz / küresel uç, tek kirişli hareket için derlenmiş hücre döngüsü (aynı formüller,

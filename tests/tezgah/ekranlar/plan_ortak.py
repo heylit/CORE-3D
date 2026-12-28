@@ -36,7 +36,14 @@ GEREKCE_KODLARI = (
     "on_delik_yok",
     "genel_girinti",
 )
-NOT_KODLARI = ("kose_artigi", "yan_paso_kisildi", "delik_tasma_kisildi", "ikinci_baglama")
+NOT_KODLARI = (
+    "kose_artigi",
+    "yan_paso_kisildi",
+    "delik_tasma_kisildi",
+    "ikinci_baglama",
+    "uc_acisi_yok",  # SPEC AT2
+    "alt_bosluk_kullanildi",  # SPEC AT2
+)
 
 # Örnek adları, OCCT gerektirenler işaretli (SPEC 47 "Örnek işler")
 FREZE = [pytest.param("plan_blogu", marks=pytest.mark.occt), "plan_engelli"]

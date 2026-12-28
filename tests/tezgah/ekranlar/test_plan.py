@@ -63,7 +63,8 @@ def _plan_sozlugu(g, plan, **kw) -> dict:
 
 
 def test_gerekce_ve_not_metinleri():
-    """SPEC 29 §1 (10) + SPEC AT1 (2) gerekçe kodu ve 4 not kodunun düz Türkçesi var; metinler farklı."""
+    """SPEC 29 §1 (10) + SPEC AT1 (2) gerekçe kodu, 4 + SPEC AT2 (2) not kodunun düz Türkçesi var;
+    metinler farklı."""
     assert set(pk.GEREKCE_METNI) == set(o.GEREKCE_KODLARI)
     assert set(pk.NOT_METNI) == set(o.NOT_KODLARI)
     for tablo in (pk.GEREKCE_METNI, pk.NOT_METNI):

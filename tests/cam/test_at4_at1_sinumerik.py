@@ -39,10 +39,6 @@ def _cagri(text: str, ad: str) -> list[str]:
     return c[0]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="AT4 K5: stock_top yokken RFP ham stok üstü (22) alınıyor, R = 21 → SDIS < 0 CamError",
-)
 @pytest.mark.parametrize("kaynak", ["kopya", "ornek"])
 def test_K5_at1_ornegi_sinumerik_uctan_uca(kaynak):
     from cam.sim.simulate import simulate

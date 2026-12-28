@@ -149,6 +149,11 @@ def ayni(a, b) -> None:
         assert max(abs(u - v) for u, v in zip(p, q, strict=True)) <= TOL, (p, q)
 
 
+def donus_z(op) -> float:
+    """Dönüş düzlemi: G98 → başlangıç Z'si, G99 → R (SPEC 04; DwellDrillOp / TapOp'ta `z_ret` yok)."""
+    return op.start[2] if op.retract == "G98" else op.r
+
+
 def xy_hareketleri_donus_duzleminde(tp: Toolpath, z_ret: float) -> None:
     """XY'yi değiştiren her hareketin iki ucu da dönüş düzleminde ya da üstünde."""
     p = tp.start
@@ -305,7 +310,7 @@ def test_K2_okuyucu_200_acilimi(retract):
     ayni(k, [(x, y, op.z) for x, y in op.holes])  # her delikte tek dalma, dibe
     feeds = [m.feed for m in tp.moves if m.type is G1]
     assert feeds and all(f == pytest.approx(op.feed) for f in feeds)
-    xy_hareketleri_donus_duzleminde(tp, op.z_ret)
+    xy_hareketleri_donus_duzleminde(tp, donus_z(op))
 
 
 # ---------------------------------------------------------------- K3: CYCL DEF 203
@@ -379,7 +384,7 @@ def test_K3_yazici_okuyucu_dort_dalma():
         assert abs(k[-1][2] - op.z) <= 1e-9, "son dalma dipte"
         assert all(a[2] > b[2] for a, b in zip(k, k[1:], strict=False)), "dalmalar derinleşir"
     assert n == math.ceil(abs(q[201]) / 6.0 - 1e-12)  # dalmalar yüzeyden (Q203) Q202 adımla
-    xy_hareketleri_donus_duzleminde(tp, op.z_ret)
+    xy_hareketleri_donus_duzleminde(tp, donus_z(op))
 
 
 # ---------------------------------------------------------------- K4: gidiş-dönüş
@@ -403,7 +408,7 @@ def test_K4_G82_gidis_donus(retract):
     op = punta_op(retract)
     a = oku(cikti([op], cycles=True), op)
     ayni(delik_dipleri(a), delik_dipleri(op.to_toolpath()))
-    xy_hareketleri_donus_duzleminde(a, op.z_ret)
+    xy_hareketleri_donus_duzleminde(a, donus_z(op))
 
 
 @XFAIL
@@ -452,7 +457,7 @@ def test_K5_207_okuyucu_acilimi(retract):
         inis, cikis = g1[2 * k], g1[2 * k + 1]
         ayni([inis.end, cikis.end], [(x, y, op.z), (x, y, op.r)])
         assert inis.feed == pytest.approx(625.0) and cikis.feed == pytest.approx(625.0)
-    xy_hareketleri_donus_duzleminde(tp, op.z_ret)
+    xy_hareketleri_donus_duzleminde(tp, donus_z(op))
 
 
 @XFAIL

@@ -413,6 +413,8 @@ class Kabuk:
         yeni = dict(p.bolumler)
         for b in self._sira:
             yeni.setdefault(b, eski[b])
+        if BOLUM in eski:  # kabuğun kendi bölümü hep kalır; _disa_aktar ona dayanır
+            yeni.setdefault(BOLUM, eski[BOLUM])
         for anahtar, o in p.onbellek.items():
             self._depo.setdefault(o.girdi_ozeti, {})[anahtar] = o.veri
         uyarilar = list(p.uyarilar)
@@ -421,7 +423,8 @@ class Kabuk:
                 metin = f"bölüm {b!r}: hiçbir ekran sahiplenmiyor; olduğu gibi korunur"
                 uyarilar.append(pj._uyari("proje_bilinmeyen_bolum", metin))
         self._yay(eski, yeni, set(self._sira), kendisi=True)
-        self._proje = Proje(p.ad, yeni, {}, p.gecmis, tuple(uyarilar))
+        # AT10: goc ve kaynak_yol taşınır; yoksa fileio.proje.kaydet B1 §4 yedeğini alamaz
+        self._proje = replace(p, bolumler=yeni, onbellek={}, uyarilar=tuple(uyarilar))
         self._yol, self._kirli, self.son_etki = yol, False, None
         self._kurtarma_sifirla()
 

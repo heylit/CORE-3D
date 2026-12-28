@@ -27,9 +27,6 @@ pk = pytest.importorskip("tezgah.ekranlar._plan_kopru", reason="47a iskeleti (_p
 
 pytestmark = pytest.mark.occt
 
-# Main'de kırmızı: düzeltme gelince bu işaret ayrı bir commit'le kaldırılır.
-HATA = pytest.mark.xfail(strict=True, reason="Plan → Freze G-code'unda ORNEK TAKIM notu yok")
-
 
 @pytest.fixture(scope="module")
 def tanim() -> kopru.IsTanimi:
@@ -41,7 +38,6 @@ def _yorum(metin: str) -> bool:
     return metin.strip().startswith("(")
 
 
-@HATA
 def test_ilk_satir_ornek_takim_notu(tanim):
     G, SH = kopru.gcode_satirlari(tanim)
     assert G[0]["metin"] == f"({pk.ORNEK_TAKIM_NOTU})"
@@ -67,7 +63,6 @@ def test_gcode_geri_okuma_tamam(tanim):
     assert K["gcode_geri_okuma"]["durum"] == "tamam"
 
 
-@HATA
 def test_notta_parantez_hata(tanim):
     with pytest.raises(CamError):
         bozuk = dataclasses.replace(tanim, notlar=("A(B",))

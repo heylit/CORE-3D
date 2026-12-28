@@ -33,8 +33,6 @@ from tests.cam.post_ortak import altin_yol, takim
 from tests.cam.test_post_lathe import TC, boy, kurulum, ttool
 from tests.cam.test_post_lathe import _ornek as torna_ornek
 
-AT3 = pytest.mark.xfail(strict=True, reason="SPEC AT3: soğutma (coolant=) henüz uygulanmadı")
-
 FREZE = [
     "ORNEK-FANUC-DIK",
     "ORNEK-HAAS-DIK",
@@ -200,7 +198,6 @@ def sogutmasiz(text: str) -> None:
 # ------------------------------------------------------------------ Coolant bloğu
 
 
-@AT3
 def test_coolant_blogu():
     """Kapsam 1: `Coolant(kod)` bloğu `cam/post/blocks.py`'de; kod `"M8"`, `"M7"` ya da `None` (M9)."""
     from cam.post.blocks import Coolant
@@ -213,7 +210,6 @@ def test_coolant_blogu():
 # ------------------------------------------------------------------ K1: varsayılan değişmez
 
 
-@AT3
 @pytest.mark.parametrize("ad", FREZE)
 def test_K1_none_bayt_bayt_ayni(ad):
     """K1: `coolant=None` çıktısı parametresiz çıktıyla bayt bayt aynı; M7/M8/M9 yok."""
@@ -224,7 +220,6 @@ def test_K1_none_bayt_bayt_ayni(ad):
     sogutmasiz(eski)
 
 
-@AT3
 def test_K1_torna_none_bayt_bayt_ayni():
     """K1 (torna): `post_lathe(..., coolant=None)` parametresiz çıktıyla aynı."""
     m = torna_ornek()
@@ -237,7 +232,6 @@ def test_K1_torna_none_bayt_bayt_ayni():
 # ------------------------------------------------------------------ K2 + K3: sayı ve sıra
 
 
-@AT3
 @pytest.mark.parametrize("ad", FREZE)
 def test_K2_K3_uc_takim_m8(ad):
     """K2: 3 iş mili başlatması → 3 M8, 3 M9. K3: sıra kuralı (modül başı)."""
@@ -248,7 +242,6 @@ def test_K2_K3_uc_takim_m8(ad):
     denetle(text, "M8", heidenhain=ad == "ORNEK-HEIDENHAIN-DIK")
 
 
-@AT3
 @pytest.mark.parametrize("ad", M7_DILLERI)
 def test_K2_K3_uc_takim_m7(ad):
     """Kapsam 1/4: `coolant="M7"` (sis) aynı kuralla `M7` yazar; `M8` yazmaz."""
@@ -262,7 +255,6 @@ def test_K2_K3_uc_takim_m7(ad):
 # ------------------------------------------------------------------ K4: devir değişimi
 
 
-@AT3
 @pytest.mark.parametrize("ad", FREZE)
 def test_K4_ayni_takim_tek_m8(ad):
     """K4: aynı takımla devri değişen iki op → tek M8, tek M9."""
@@ -275,7 +267,6 @@ def test_K4_ayni_takim_tek_m8(ad):
 # ------------------------------------------------------------------ K5: gidiş-dönüş
 
 
-@AT3
 @pytest.mark.parametrize("ad", FREZE)
 @pytest.mark.parametrize("kod", ["M8", "M7"])
 def test_K5_gidis_donus(ad, kod):
@@ -293,7 +284,6 @@ def test_K5_gidis_donus(ad, kod):
 # ------------------------------------------------------------------ K6: torna
 
 
-@AT3
 @pytest.mark.parametrize("mil", ["M3", "M4"])
 def test_K6_torna_uc_takim(mil):
     """K6 (K2 + K3): torna, 3 takım → 3 M8, 3 M9; sıra kuralı."""
@@ -303,7 +293,6 @@ def test_K6_torna_uc_takim(mil):
     denetle(text, "M8")
 
 
-@AT3
 def test_K6_torna_devir_degisimi_tek_m8():
     """K6 (K4): aynı torna takımı, iki devir → yazıcı iki kez M3 yazar ama tek M8, tek M9."""
     text = post_lathe(torna_ayni_takim(), torna_ornek(), kurulum(), "M3", TC, coolant="M8")
@@ -312,7 +301,6 @@ def test_K6_torna_devir_degisimi_tek_m8():
     denetle(text, "M8")
 
 
-@AT3
 @pytest.mark.parametrize("kod", ["M8", "M7"])
 def test_K6_torna_gidis_donus(kod):
     """K6 (K5): `read_lathe` soğutmalı ve soğutmasız torna programını aynı okur."""
@@ -329,7 +317,6 @@ def test_K6_torna_gidis_donus(kod):
 # ------------------------------------------------------------------ K7: geçersiz değer
 
 
-@AT3
 @pytest.mark.parametrize("ad", FREZE)
 @pytest.mark.parametrize("kod", ["M88", "M9", ""])
 def test_K7_gecersiz_kod(ad, kod):
@@ -338,7 +325,6 @@ def test_K7_gecersiz_kod(ad, kod):
         post(uc_takim(), makine(ad), KURULUM, coolant=kod, **SAFE)
 
 
-@AT3
 @pytest.mark.parametrize("kod", ["M88", "M9", ""])
 def test_K7_torna_gecersiz_kod(kod):
     """K7 (torna): `post_lathe(..., coolant=<geçersiz>)` → CamError."""
@@ -353,7 +339,6 @@ def test_K7_torna_gecersiz_kod(kod):
 DILLER = {"grbl": GRBL, "fanuc": FANUC}
 
 
-@AT3
 @pytest.mark.parametrize("dil", list(DILLER))
 def test_write_K1_none_bayt_bayt_ayni(dil):
     """K1 (write): `write(..., coolant=None)` parametresiz çıktıyla bayt bayt aynı; M7/M8/M9 yok."""
@@ -363,7 +348,6 @@ def test_write_K1_none_bayt_bayt_ayni(dil):
     sogutmasiz(eski)
 
 
-@AT3
 @pytest.mark.parametrize("dil", list(DILLER))
 def test_write_K2_K3_K4(dil):
     """K2–K4 (write): 3 takım → 3 M8 / 3 M9, sıra kuralı; aynı takım iki devir → tek M8."""
@@ -376,7 +360,6 @@ def test_write_K2_K3_K4(dil):
     denetle(text, "M8")
 
 
-@AT3
 @pytest.mark.parametrize("dil", list(DILLER))
 def test_write_K5_gidis_donus(dil):
     """K5 (write): `read(write(..., coolant="M8"))` soğutmasız okunuşla aynı."""
@@ -387,7 +370,6 @@ def test_write_K5_gidis_donus(dil):
     assert sogutmali == read(write(ops, d, safe_z=5.0), tools, d)
 
 
-@AT3
 @pytest.mark.parametrize("kod", ["M88", "M9", ""])
 def test_write_K7_gecersiz_kod(kod):
     """K7 (write): geçersiz kod → CamError."""

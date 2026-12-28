@@ -794,6 +794,7 @@ class PlanOturumu:
             islemler=islemler,
             parca_ag=ag,
             boy_ofsetleri=_boy_ofsetleri(ops, g.lib, kopru.IsTanimi.dialect),
+            notlar=(ORNEK_TAKIM_NOTU,),
         )
         return ad, tanim
 

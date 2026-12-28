@@ -4,11 +4,9 @@ Dal: `claude/spec-45-modal-xigwto` (oturumun verdiği dal, güncel main'den yeni
 "Modal analiz ve kesme sehimi (SPEC 45)"
 
 ## Sıradaki adım
-**2026-12-28 (CORE-3D):** Dal `claude/project-thread-m9iw7t` (iskelet dalı `claude/spec-45-modal-xigwto` üzerine).
-Test düzeltmesi 4e34b29 cherry-pick edildi (iz korundu), kod `spec-68c-kod.patch`'ten ayrı commit'te eklendi,
-main merge edildi (`fileio/calculix.py` çakışması: 68a `to_inp_buckle` ve 56 `to_inp_thermal` ile birlikte tutuldu).
-Sırada: PR yeşilse birleştir. Ardından K6 (parça köprüsü, `analiz/harmonik.py`): `geometry.part.FaceRef` artık
-main'de; önce ayrı test oturumu `tests/analiz/test_harmonik_parca.py` yazar, sonra kod.
+**2026-12-28:** Çekirdek (K1–K5, K7, K8) CORE-3D PR #6 ile main'de. K6: test thread'i b25ccb4 (xfail strict),
+kod `analiz/harmonik.py` (`parca_harmonik`, 68a kalıbı). Sırada: test thread'i xfail'i kod ucunda kaldırır,
+cherry-pick, CI yeşilse birleştir. Sonra 68c tamam.
 
 ## Test durumu
 | Tarih | Geçen | Kalan | Not |

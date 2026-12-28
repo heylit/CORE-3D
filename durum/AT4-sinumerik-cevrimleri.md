@@ -1,10 +1,10 @@
 # DURUM — SPEC AT4 sinumerik-cevrimleri
 
-Dal (test): `claude/project-thread-pqv87q` · Dal (kod, PR): henüz yok (AT3 birleştikten sonra) · Oturum: bulut
+Dal (test): `claude/project-thread-pqv87q` · Dal (kod, PR): `claude/project-thread-ui7q6s` · Oturum: bulut
 
 ## Sıradaki adım
-Kod oturumu AT3 birleşince başlar. Test commit'ini cherry-pick eder (squash yok), kodu yazar; 33 xfail testi
-XPASS olunca test oturumu işaretleri kod dalının ucunda kaldırır.
+Kod yazıldı (main 7e0e65d üstünde, test 5480368 cherry-pick). Test oturumu 33 xfail işaretini kod dalının ucunda
+kaldırır; kod oturumu o commit'i cherry-pick eder; pytest + kapi GitHub'da yeşilse PR birleşir.
 
 ## Test durumu
 | Tarih | Geçen | Kalan | Not |
@@ -28,4 +28,18 @@ XPASS olunca test oturumu işaretleri kod dalının ucunda kaldırır.
   olmalı; değilse kullanıcıya sorulur, altın dosya sessizce yenilenmez.
 
 ## Son oturum
+**2026-12-28 — kod**
+- `SINUMERIK_CEVRIM` (`cam/post/format_sinumerik.py`, SINUMERIK'in yanında; dialect.py'de değil, çünkü
+  SINUMERIK orada tanımlı): canned_cycles = True, rigid_tap = "g84" (M29 yok).
+- `post(..., cycles=False)`: True yalnız Sinumerik'te; başka dilde CamError. RFP = `stock_top`, verilmezse
+  `setup.stock.zmax`; ikisi de yoksa çevrim yazımında CamError. `Cycle.pitch` alanı eklendi (G84 PIT).
+- Biçim: `F<f>`, `MCALL CYCLE8x(...)`, her delik `X.. Y..` (ilk delik dahil), `MCALL`. CYCLE83:
+  FRF = 1, VARI = 1; CYCLE84: SDAC = 3, SST = SST1 = devir, DTB / MPIT / POSS boş.
+- Okuyucu: Siemens CYCLE83 azalma kuralı (s_k+1 = s_k − DAM, DAM'dan küçükse DAM), VARI 1 → R'ye boşaltma
+  + `peck_clearance` (0,5) üstüne iniş, VARI 0 → 1 mm kırma; FRF ilk dalma ilerlemesine çarpan. CYCLE84 iniş
+  ve çıkış G1, F = SST·PIT. Desteklenmeyen dolu parametre CamError.
+- [Tahmin] MCALL'dan sonraki ilk konum satırı takımın zaten bulunduğu noktayı yeniden yazar (X10 Y10);
+  Siemens'in bu satırda çevrimi çalıştırdığı varsayıldı. SPEC 48 kuru çalıştırmasında DMU'da doğrulanmalı.
+- K5'in AT1 uçtan uca yarısı test oturumunda (AT1 main'de: 3a44c00).
+
 **2026-12-28** — SPEC metni `specs/`'e kondu; testler yazıldı (Siemens kaynağıyla parametre kontrolü).

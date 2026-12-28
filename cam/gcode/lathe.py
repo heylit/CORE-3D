@@ -150,8 +150,17 @@ def _check_op(tp: Toolpath, tc: tuple[float, float]) -> None:
 class _LatheWriter:
     """Tek programın yazım durumu. Konum, yazılan metnin okununca verdiği değerlerdir (x yarıçap)."""
 
-    def __init__(self, d: LatheDialect, program_no: int, spindle: str, tc: tuple[float, float]) -> None:
+    def __init__(
+        self,
+        d: LatheDialect,
+        program_no: int,
+        spindle: str,
+        tc: tuple[float, float],
+        coolant: str | None = None,
+    ) -> None:
         self.d = d
+        self.coolant = coolant  # SPEC AT3: "M7" / "M8" / None
+        self.coolant_on = False
         self.program_no = program_no
         self.spindle = spindle
         self.tc = tc
@@ -214,11 +223,15 @@ class _LatheWriter:
         sp = ("G97", n) if tp.css is None else ("G96", round(tp.css), n)
         if sp == self.sp:
             return
+        starts = self.sp is None  # iş mili duruyordu: başlatma (devir değişimi soğutmayı yinelemez)
         if tp.css is None:
             self.emit(["G97", f"S{n}", self.spindle])
         else:
             self.emit(["G50", f"S{n}"])
             self.emit(["G96", f"S{round(tp.css)}", self.spindle])
+        if starts and self.coolant is not None:
+            self.emit([self.coolant])  # SPEC AT3: başlatmadan hemen sonra
+            self.coolant_on = True
         self.sp = sp
         self.motion = None  # iş mili satırından sonraki ilk hareket G kelimesini yazar
 
@@ -234,6 +247,7 @@ class _LatheWriter:
         if tp.tool.id != self.tool:
             self.rapid(x_tc, z_tc)
             if self.sp is not None:
+                self.coolant_off()
                 self.emit(["M5"])
                 self.sp = None
             self.emit([f"T{tp.tool.id:02d}{tp.tool.id:02d}"])
@@ -277,10 +291,17 @@ class _LatheWriter:
         for m in tp.moves:
             self.move(m, thread)
 
+    def coolant_off(self) -> None:
+        """Soğutma açıksa M9: her M5'ten ve program sonundan hemen önce (SPEC AT3)."""
+        if self.coolant_on:
+            self.emit(["M9"])
+            self.coolant_on = False
+
     def end(self) -> None:
         x_tc, z_tc = self.tc
         self.rapid(self.pos[0], z_tc)
         self.rapid(x_tc, z_tc)
+        self.coolant_off()
 
 
 def write_lathe(
@@ -289,10 +310,13 @@ def write_lathe(
     tool_change: tuple[float, float],
     dialect: LatheDialect = FANUC_TORNA,
     program_no: int = 1,
+    coolant: str | None = None,
 ) -> str:
     """Torna yollarını Fanuc torna programına çevirir.
 
     `spindle`: 'M3' veya 'M4' (zorunlu). `tool_change`: (x_tc, z_tc), yarıçap, iş koordinatında.
+    `coolant` (SPEC AT3): "M8" / "M7" her iş mili başlatmasından sonra, `M9` her M5'ten ve program sonundan
+    önce; `None` → soğutma yazılmaz. Değer denetimi çağıranda (`cam.post.post_lathe`).
     """
     _check_spindle(spindle)
     if not ops:
@@ -304,7 +328,9 @@ def write_lathe(
         if not isinstance(tp, Toolpath):
             raise CamError(f"Yazılamayan op tipi: {type(tp).__name__}")
         _check_op(tp, tc)
-    w = _LatheWriter(dialect, program_no, spindle, tc)
+    if coolant not in (None, "M7", "M8"):
+        raise CamError(f"Soğutma kodu {coolant!r} geçersiz; 'M8' (sıvı), 'M7' (sis) veya None olmalı")
+    w = _LatheWriter(dialect, program_no, spindle, tc, coolant)
     for h in dialect.header:
         w.emit([h.format(program_no=program_no)])
     for tp in ops:
@@ -339,7 +365,7 @@ G_REFUSED = {
     28: "G28 referansa dönüş desteklenmiyor (konum bilinmez)",
     **{g: f"G{g} kontrolör çevrimi desteklenmiyor" for g in (70, 71, 72, 73, 74, 75, 76)},
 }
-M_OK = {0, 1, 2, 3, 4, 5, 8, 9, 30}
+M_OK = {0, 1, 2, 3, 4, 5, 7, 8, 9, 30}  # M7/M8/M9 soğutma (SPEC AT3): kabul, yola yansımaz
 ARC_TYPES = {"G2": MoveType.ARC_CW, "G3": MoveType.ARC_CCW}
 
 

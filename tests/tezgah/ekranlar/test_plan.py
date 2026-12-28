@@ -63,7 +63,7 @@ def _plan_sozlugu(g, plan, **kw) -> dict:
 
 
 def test_gerekce_ve_not_metinleri():
-    """SPEC 29 §1'deki 10 gerekçe ve 4 not kodunun hepsinin düz Türkçesi var; metinler farklı."""
+    """SPEC 29 §1 (10) + SPEC AT1 (2) gerekçe kodu ve 4 not kodunun düz Türkçesi var; metinler farklı."""
     assert set(pk.GEREKCE_METNI) == set(o.GEREKCE_KODLARI)
     assert set(pk.NOT_METNI) == set(o.NOT_KODLARI)
     for tablo in (pk.GEREKCE_METNI, pk.NOT_METNI):
@@ -516,11 +516,13 @@ def test_sessiz_atlama_silinen_adres(ad):
 
 
 def test_sessiz_atlama_engelli():
-    """`plan_engelli`: gerekçe kodları tam olarak dört kod; `kose_artigi` notu SPEC 29 K3 formülüyle."""
+    """`plan_engelli`: gerekçe kodları tam olarak dört kod; `kose_artigi` notu SPEC 29 K3 formülüyle.
+
+    SPEC AT1: örnek kütüphanede kılavuz takımı yok → kilavuz_cevrimi_yok yerine kilavuz_takimi_yok."""
     g = o.girdi("plan_engelli")
     plan = o.planla(g)
     P = _plan_sozlugu(g, plan)
-    dort = {"havsa_takimi_yok", "kilavuz_cevrimi_yok", "ustten_erisilemez", "takim_yok"}
+    dort = {"havsa_takimi_yok", "kilavuz_takimi_yok", "ustten_erisilemez", "takim_yok"}
     assert {u.code for u in plan.unplanned} == dort
     assert {p["kod"] for p in P["planlanamayan"]} == dort
     assert len(P["planlanamayan"]) == len(plan.unplanned)

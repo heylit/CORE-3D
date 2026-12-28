@@ -9,6 +9,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from cam.model import CamError
+
 
 @dataclass(frozen=True)
 class Start:
@@ -46,6 +48,32 @@ class Spindle:
     """İş mili: `rpm` (tam sayı) ile saat yönü dönüş (M3); `None` → dur (M5)."""
 
     rpm: int | None
+
+
+@dataclass(frozen=True)
+class Coolant:
+    """Soğutma (SPEC AT3): `kod` "M8" (sıvı) veya "M7" (sis) → aç; `None` → kapat (M9).
+
+    Plan, her iş mili başlatmasından hemen sonra açar; her `Spindle(None)`'dan ve program sonundan hemen
+    önce kapatır. Bütün lehçeler aynı kelimeyi yazar."""
+
+    kod: str | None
+
+
+SOGUTMA_KODLARI = ("M7", "M8")
+
+
+def sogutma_kodu(coolant: str | None, grbl: bool = False) -> str | None:
+    """`post(..., coolant=...)` değerinin denetimi: None, "M7" veya "M8"; aksi CamError.
+
+    GRBL'de M7 (sis) varsayılan derlemede kapalıdır (`ENABLE_M7`) ve profil bunu bildiremez → CamError."""
+    if coolant is None:
+        return None
+    if not isinstance(coolant, str) or coolant not in SOGUTMA_KODLARI:
+        raise CamError(f"Soğutma kodu {coolant!r} geçersiz; 'M8' (sıvı), 'M7' (sis) veya None olmalı")
+    if grbl and coolant == "M7":
+        raise CamError("GRBL: M7 (sis soğutma) varsayılan GRBL derlemesinde yok; 'M8' kullanın")
+    return coolant
 
 
 @dataclass(frozen=True)
@@ -112,7 +140,8 @@ class Arc:
 class Cycle:
     """Delik çevrimi satırı (G81/G82/G83/G84, G98/G99). `first` → çevrimin ilk satırı (Z R Q P F yazılır).
 
-    `p`: G82 dipte bekleme [s] (SPEC 04b); biçimleyici dile göre ms (Fanuc) veya s (Haas) yazar."""
+    `p`: G82 dipte bekleme [s] (SPEC 04b); biçimleyici dile göre ms (Fanuc) veya s (Haas) yazar.
+    `pitch`: yalnız G84 ilk satırında, takımın hatvesi (AT4)."""
 
     kind: str
     retract: str
@@ -124,6 +153,7 @@ class Cycle:
     F: float | None
     first: bool
     p: float | None = None
+    pitch: float | None = None  # G84 diş hatvesi [mm] (AT4: Sinumerik CYCLE84 PIT); ISO biçimleyici kullanmaz
 
 
 @dataclass(frozen=True)
@@ -220,6 +250,7 @@ Block = (
     | ToolChange
     | ToolLength
     | Spindle
+    | Coolant
     | MachineZ
     | Rapid
     | Linear

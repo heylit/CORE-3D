@@ -19,6 +19,7 @@ import numpy as np
 
 from cam.gcode.lathe import FANUC_TORNA, write_lathe
 from cam.model import ARCS, CamError, FeedMode, MachineProfile, MoveType, Plane, Setup, Toolpath
+from cam.post.blocks import sogutma_kodu
 
 __all__ = ["check_lathe", "post_lathe"]
 
@@ -115,10 +116,14 @@ def post_lathe(
     spindle: str,
     tool_change: tuple[float, float],
     program_no: int = 1,
+    coolant: str | None = None,
 ) -> str:
-    """Denetim + `write_lathe(…, dialect_for(machine))` + `(POST <AD> <DIL>)` ve doğrulanmamış uyarı."""
+    """Denetim + `write_lathe(…, dialect_for(machine))` + `(POST <AD> <DIL>)` ve doğrulanmamış uyarı.
+
+    `coolant` (SPEC AT3): "M8" / "M7" / `None` (soğutma yazılmaz, çıktı aynı); başka değer CamError."""
+    coolant = sogutma_kodu(coolant)
     check_lathe(machine, ops, setup, tool_change, program_no)
-    text = write_lathe(ops, spindle, tool_change, FANUC_TORNA, program_no)
+    text = write_lathe(ops, spindle, tool_change, FANUC_TORNA, program_no, coolant)
     lines = text[:-1].split("\n")
     n = len(FANUC_TORNA.header)
     yorum = [f"(POST {machine.name} {machine.controller.upper()})"]

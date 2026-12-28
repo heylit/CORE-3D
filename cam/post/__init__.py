@@ -22,6 +22,7 @@ from cam.post.blocks import (
     Arc,
     Block,
     Comment,
+    Coolant,
     Cycle,
     CycleEnd,
     End,
@@ -32,11 +33,12 @@ from cam.post.blocks import (
     Start,
     ToolChange,
     ToolLength,
+    sogutma_kodu,
 )
 from cam.post.check import check_machine, check_safe_z, machine_extents
 from cam.post.format_heidenhain import HEIDENHAIN, format_heidenhain
 from cam.post.format_iso import HAAS, _guvenli_z, format, plan
-from cam.post.format_sinumerik import SINUMERIK, format_sinumerik
+from cam.post.format_sinumerik import SINUMERIK, SINUMERIK_CEVRIM, format_sinumerik
 from cam.post.lathe import check_lathe, post_lathe
 from cam.post.machine import builtin_machines, load_machine, save_machine
 from cam.post.multiaxis import post5, swivel_angles
@@ -48,10 +50,12 @@ __all__ = [
     "HAAS",
     "HEIDENHAIN",
     "SINUMERIK",
+    "SINUMERIK_CEVRIM",
     "Arc",
     "AxisLimits",
     "Block",
     "Comment",
+    "Coolant",
     "Cycle",
     "CycleEnd",
     "End",
@@ -120,20 +124,28 @@ def post(
     safe_z: float | None = None,
     stock_top: float | None = None,
     length_offsets: dict[int, float] | None = None,
+    coolant: str | None = None,
+    cycles: bool = False,
 ) -> str:
     """Denetim + plan + biçim. İş sıfırı kodu `setup.wcs.code` (yoksa G54); koordinat basamağı profilden.
 
     `length_offsets` (yalnız GRBL, SPEC 14): her takım değişiminden sonra `G43.1 Z<ΔL>`. GRBL'de takım boyu
     tablosu olmadığından, verilmezse bütün takımların ölçü boyu aynı olmalıdır.
+    `cycles` (AT4, yalnız Sinumerik): True → delik op'ları `MCALL CYCLE81..84` ile (`SINUMERIK_CEVRIM`);
+    RFP = `stock_top`, verilmezse kurulumun ham malzeme üstü. False → çıktı öncekiyle bayt bayt aynı.
+    `coolant` (SPEC AT3): "M8" sıvı, "M7" sis (GRBL'de yok), `None` → soğutma yazılmaz (çıktı bayt bayt aynı).
     Önce bütün denetimler: ihlalde CamError, metin üretilmez."""
     if machine.kind == "lathe":
         raise CamError(f"Tezgâh profili '{machine.name}' torna profili; post_lathe kullanın")
     if length_offsets is not None and machine.controller != "grbl":
         raise CamError(f"{machine.controller}: length_offsets (G43.1 takım boyu) yalnız GRBL'de geçerli")
+    coolant = sogutma_kodu(coolant, grbl=machine.controller == "grbl")
+    if cycles and machine.controller != "sinumerik":
+        raise CamError(f"{machine.controller}: cycles=True (AT4 çevrim seçimi) yalnız Sinumerik'te geçerli")
     check_machine(machine, ops, setup, program_no)
     if machine.controller == "grbl" and length_offsets is None:
         _ayni_boy(ops, machine)
-    d = replace(dialect_for(machine), decimals=machine.decimals)
+    d = replace(SINUMERIK_CEVRIM if cycles else dialect_for(machine), decimals=machine.decimals)
     check_safe_z(machine, ops, setup, _guvenli_z(ops, d, safe_z, stock_top))
     blocks = plan(
         ops,
@@ -143,6 +155,7 @@ def post(
         stock_top,
         tool_change_z=machine.tool_change_z,
         length_offsets=length_offsets,
+        coolant=coolant,
     )
     wcs = "G54" if setup is None else setup.wcs.code
     yorum = [Comment(f"POST {machine.name} {machine.controller.upper()}")]
@@ -150,7 +163,8 @@ def post(
         yorum.append(Comment(UYARI))
     blocks = [Start(program_no, wcs), *yorum, *blocks[1:]]
     if machine.controller == "sinumerik":
-        return format_sinumerik(blocks, d)
+        rfp = stock_top if stock_top is not None or setup is None else setup.stock.zmax
+        return format_sinumerik(blocks, d, rfp)
     if machine.controller == "heidenhain":
         return format_heidenhain(blocks, machine.presets or {}, d, str(program_no))
     return format(blocks, d)

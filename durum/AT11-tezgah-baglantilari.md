@@ -18,3 +18,7 @@
   Yerelde 34 testten 33'ü XPASS. Açık: `test_k2_plan_sogutma_sayisi_is_mili_baslatma_sayisi[M7]` Plan'ın
   varsayılan GRBL programında M7 ister; AT3 GRBL'de M7'yi CamError ile reddeder (→ 422). Test oturumuna soruldu.
   "Tezgâha gönder" soğutmasız programı gönderir (SPEC 63 ucu; AT11 kapsamı indirilen program).
+- 2026-12-28 test oturumu (kod 9c45d59 üstünde): xfail işaretleri kaldırıldı. Koordinatör kararı (AT3 onaylı
+  metni korunur): Plan M7 sayımı `lehce=fanuc` ile; GRBL + M7 → 422 testi eklendi. `plan_ortak.NOT_KODLARI`
+  AT2'nin iki not koduyla, `test_kopru.ANAHTARLAR` `sure_gercekci` ile genişletildi. tests/tezgah: 1540 geçti;
+  kalan 18 kırmızı `test_ekran_uclari_analiz.py` ("İkili dizi sürümü"), main 933c397'de de kırmızı.

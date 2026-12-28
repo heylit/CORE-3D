@@ -19,7 +19,7 @@ Bu testlerin sabitlediği arayüz (SPEC dosya ve alan adını vermediği yerlerd
     - Karar K1 (Tezgah varsayılanı M8) arayüzün seçili değeridir; API'de parametresiz istek bugünkü
       çıktıyı verir (K4). Arayüzün varsayılan seçimi bu dosyada denetlenmez.
 
-Kırmızı testler `xfail(strict=True)`: kod gelince XPASS olur, test oturumu işareti kaldırır.
+xfail işaretleri AT11 kodu (9c45d59) üstünde kaldırıldı.
 """
 
 from __future__ import annotations
@@ -46,8 +46,6 @@ ARAYUZ = KOK / "tezgah" / "arayuz" / "src"
 FREZE = "/api/ekran/freze"
 PLAN = "/api/ekran/plan"
 ORNEK_IS = "flans-plakasi"  # tek örnek freze işi: 4 takım (T1..T4), 4 iş mili başlatma
-
-kirmizi = pytest.mark.xfail(strict=True, reason="AT11 kodu henüz yok")
 
 
 # ---------------------------------------------------------------- yardımcılar
@@ -136,8 +134,12 @@ def _freze_gcode(istemci, ad: str, sogutma: str | None = None) -> list[str]:
     return r.json()["satirlar"]
 
 
-def _plan_gcode(istemci, ad: str, program: int = 0, sogutma: str | None = None) -> list[str]:
+def _plan_gcode(
+    istemci, ad: str, program: int = 0, sogutma: str | None = None, lehce: str | None = None
+) -> list[str]:
     q = {} if sogutma is None else {"sogutma": sogutma}
+    if lehce is not None:
+        q["lehce"] = lehce
     r = istemci.get(f"{PLAN}/{ad}/gcode/{program}", params=q)
     assert r.status_code == 200, r.text
     return r.json()["satirlar"]
@@ -155,7 +157,6 @@ def _ops(tanim) -> list:
 # ================================================================ K1 gerçekçi süre
 
 
-@kirmizi
 def test_k1_is_tanimi_zaman_profili_alani_varsayilan_none():
     """`IsTanimi.zaman_profili` alanı var ve varsayılanı None."""
     alanlar = {f.name: f for f in dataclasses.fields(kopru.IsTanimi)}
@@ -163,7 +164,6 @@ def test_k1_is_tanimi_zaman_profili_alani_varsayilan_none():
     assert alanlar["zaman_profili"].default is None
 
 
-@kirmizi
 def test_k1_ornek_is_sure_gercekci_cycle_time_esit_ve_sureden_buyuk():
     """K1: örnek iş için `sure_gercekci` = cycle_time(işlemler, işin profili).total (tam) ve ≥ sure.
     ≥ gerekçesi: cycle_time ivme sınırı, takım değişimi, iş mili hızlanması ve sabit süre ekler (SPEC 72);
@@ -178,7 +178,6 @@ def test_k1_ornek_is_sure_gercekci_cycle_time_esit_ve_sureden_buyuk():
     assert j["sure_gercekci"] >= j["sure"]["toplam"]
 
 
-@kirmizi
 @pytest.mark.parametrize(
     "dosya", ["ornek-fanuc-dik.json", "ornek-sinumerik-dik.json", "ornek-heidenhain-dik.json"]
 )
@@ -191,7 +190,6 @@ def test_k1_verilen_profille_tam_esitlik(dosya):
     assert j["sure_gercekci"] >= j["sure"]["toplam"]
 
 
-@kirmizi
 def test_k1_profil_yoksa_null():
     """Profilde zaman verisi yoksa alan null; `sure` değişmez."""
     tanim = dataclasses.replace(depo.al(ORNEK_IS), zaman_profili=None)
@@ -200,7 +198,6 @@ def test_k1_profil_yoksa_null():
     assert j["sure"]["toplam"] == kopru.is_json(depo.al(ORNEK_IS))["sure"]["toplam"]
 
 
-@kirmizi
 def test_k1_is_ucu_sure_gercekci_tasir(istemci):
     """`GET /api/is/{ad}` yanıtı alanı taşır ve köprüyle aynıdır."""
     r = istemci.get(f"/api/is/{ORNEK_IS}")
@@ -209,7 +206,6 @@ def test_k1_is_ucu_sure_gercekci_tasir(istemci):
     assert r.json()["sure_gercekci"] is not None
 
 
-@kirmizi
 def test_k1_arayuz_iki_sureyi_ve_bos_profil_metnini_gosterir():
     """Arayüz `sure_gercekci`'yi okur ve profil yoksa "profil zaman verisi yok" yazar."""
     metin = "\n".join(p.read_text(encoding="utf-8") for p in ARAYUZ.rglob("*.ts"))
@@ -220,7 +216,6 @@ def test_k1_arayuz_iki_sureyi_ve_bos_profil_metnini_gosterir():
 # ================================================================ K2 soğutma (Freze)
 
 
-@kirmizi
 @pytest.mark.parametrize("kod", ["M8", "M7"])
 def test_k2_freze_sogutma_sayisi_is_mili_baslatma_sayisi(istemci, kod):
     """K2: seçilen soğutma kodu sayısı = M9 sayısı = iş mili başlatma sayısı (örnek işte 4); diğer kod yok."""
@@ -232,13 +227,11 @@ def test_k2_freze_sogutma_sayisi_is_mili_baslatma_sayisi(istemci, kod):
     assert say[diger] == 0
 
 
-@kirmizi
 def test_k2_freze_sogutma_sirasi(istemci):
     """AT3 K3 sırası Freze programında: kesme yalnız soğutma açıkken; M5 / M30'dan önce M9."""
     _sira_denetle(_freze_gcode(istemci, ORNEK_IS, "M8"), 8)
 
 
-@kirmizi
 def test_k2_freze_yalniz_sogutma_satirlari_eklenir(istemci):
     """M8 seçimi bugünkü programa yalnız M8/M9 ekler: bu sözcükler atılınca hareket ve M3/M5 dizisi aynı
     (N satır numaraları yeniden sayılabilir, o yüzden karşılaştırmada atılır)."""
@@ -254,7 +247,6 @@ def test_k2_freze_yalniz_sogutma_satirlari_eklenir(istemci):
     assert iskelet(_freze_gcode(istemci, ORNEK_IS, "M8")) == iskelet(_bugunku_freze(ORNEK_IS))
 
 
-@kirmizi
 @pytest.mark.parametrize("deger", ["M88", "M9", "acik"])
 def test_k2_freze_gecersiz_sogutma_422(istemci, deger):
     r = istemci.get(f"{FREZE}/{ORNEK_IS}/gcode", params={"sogutma": deger})
@@ -268,27 +260,30 @@ def test_k2_freze_bilinmeyen_is_404(istemci):
 # ================================================================ K2 soğutma (Plan)
 
 
-@kirmizi
-@pytest.mark.parametrize("kod", ["M8", "M7"])
-def test_k2_plan_sogutma_sayisi_is_mili_baslatma_sayisi(istemci, kod):
-    """Plan programında (OCCT'siz örnek `plan_engelli`, 8 iş mili başlatma) aynı sayım kuralı."""
-    s = _plan_gcode(istemci, "plan_engelli", 0, kod)
+@pytest.mark.parametrize(("kod", "lehce"), [("M8", None), ("M8", "fanuc"), ("M7", "fanuc")])
+def test_k2_plan_sogutma_sayisi_is_mili_baslatma_sayisi(istemci, kod, lehce):
+    """Plan programında (OCCT'siz örnek `plan_engelli`, 8 iş mili başlatma) aynı sayım kuralı.
+    M7 varsayılan GRBL'de reddedilir (AT3 Kapsam 4, aşağıdaki test): sayım Fanuc lehçesiyle."""
+    s = _plan_gcode(istemci, "plan_engelli", 0, kod, lehce)
     say = _soguk_sayim(s)
     assert say["baslatma"] == 8
     assert say[kod] == say["M9"] == say["baslatma"]
 
 
-@kirmizi
+def test_k2_plan_grbl_m7_422(istemci):
+    """AT3 Kapsam 4 / Karar K2: GRBL profili M7'ye izin vermez → CamError → 422."""
+    r = istemci.get(f"{PLAN}/plan_engelli/gcode/0", params={"sogutma": "M7"})
+    assert r.status_code == 422, r.text
+
+
 def test_k2_plan_sogutma_sirasi(istemci):
     _sira_denetle(_plan_gcode(istemci, "plan_engelli", 0, "M8"), 8)
 
 
-@kirmizi
 def test_k2_plan_gecersiz_sogutma_422(istemci):
     assert istemci.get(f"{PLAN}/plan_engelli/gcode/0", params={"sogutma": "M88"}).status_code == 422
 
 
-@kirmizi
 def test_k2_arayuz_sogutma_secimi():
     """Freze ve Plan ekranları `sogutma` parametresini gönderir (arayüz kaynağında)."""
     for ad in ("freze.ts", "plan.ts"):
@@ -299,7 +294,6 @@ def test_k2_arayuz_sogutma_secimi():
 # ================================================================ K4 seçim yoksa bugünkü çıktı
 
 
-@kirmizi
 @pytest.mark.parametrize("sogutma", [None, "yok"])
 def test_k4_freze_secimsiz_program_bugunku(istemci, sogutma):
     """Parametresiz ya da "yok": indirilen program bugünkü köprü programıyla satır satır aynı;
@@ -347,7 +341,6 @@ def _t11_en_alt_z(satirlar: list[str]) -> float:
     return z_min
 
 
-@kirmizi
 def test_k3_alt_bosluk_plan_secenegi_varsayilan_sifir(istemci):
     """`secenekler` içinde `alt_bosluk` = 0 (AT2 Karar K1 varsayılanı)."""
     r = istemci.get(f"{PLAN}/plan_engelli")
@@ -367,7 +360,6 @@ def test_k3_bugun_tasma_kisilir(istemci):
     assert _t11_en_alt_z(_plan_gcode(istemci, "plan_blogu", 0)) == pytest.approx(-3.0, abs=1e-3)
 
 
-@kirmizi
 @pytest.mark.occt
 def test_k3_alt_bosluk_3_tam_tasma(istemci):
     """K3 / AT2 K1: alt_bosluk = 3 → kullanılabilir 3 + 3 = 6 ≥ b_tam: kısılma notu yok; matkap delik
@@ -386,7 +378,6 @@ def test_k3_alt_bosluk_3_tam_tasma(istemci):
     assert _t11_en_alt_z(_plan_gcode(istemci, "plan_blogu", 0)) == pytest.approx(-B_TAM, abs=1e-3)
 
 
-@kirmizi
 @pytest.mark.parametrize("govde", ['{"secenek": {"alt_bosluk": -1}}', '{"secenek": {"alt_bosluk": NaN}}'])
 def test_k3_alt_bosluk_gecersiz_422(istemci, govde):
     """AT2 K4: negatif ya da sonlu olmayan → CamError → 422; seçenek değişmez (0 kalır)."""
@@ -397,7 +388,6 @@ def test_k3_alt_bosluk_gecersiz_422(istemci, govde):
     assert istemci.get(f"{PLAN}/plan_engelli").json()["secenekler"]["alt_bosluk"] == 0
 
 
-@kirmizi
 def test_k3_arayuz_parca_alti_bosluk_alani():
     """Plan ekranı alanı "Parça altı boşluk (mm)" adıyla gösterir."""
     metin = (ARAYUZ / "ekranlar" / "plan.ts").read_text(encoding="utf-8")
@@ -409,12 +399,11 @@ def test_k3_arayuz_parca_alti_bosluk_alani():
 
 # AT1 / AT2 kodunun ürettiği yeni not kodları (AT1 kodlayıcısı, cam/plan.py NOTE_CODES). Tezgah her notu
 # `NOT_METNI[kod]` ile çevirir; metni olmayan kod KeyError → 500 verir (sessiz hata da değil, çalışmaz).
-# Kod gelince `tests/tezgah/ekranlar/plan_ortak.py::NOT_KODLARI` bu ikisiyle genişletilir (test oturumu;
-# `test_plan.py::test_gerekce_ve_not_metinleri` tam eşitlik ister).
+# `tests/tezgah/ekranlar/plan_ortak.py::NOT_KODLARI` bu ikisini de içerir
+# (`test_plan.py::test_gerekce_ve_not_metinleri` tam eşitlik ister).
 YENI_NOT_KODLARI = ("uc_acisi_yok", "alt_bosluk_kullanildi")
 
 
-@kirmizi
 def test_yeni_not_kodlarinin_sunucu_metni():
     """Sunucu (`_plan_kopru.NOT_METNI`) iki yeni kodu düz Türkçeye çevirir; metinler boş değil, koddan ve
     birbirinden ve mevcut metinlerden farklı."""
@@ -425,7 +414,6 @@ def test_yeni_not_kodlarinin_sunucu_metni():
     assert len(set(pk.NOT_METNI.values())) == len(pk.NOT_METNI)
 
 
-@kirmizi
 def test_yeni_not_kodlarinin_arayuz_metni():
     """Arayüz (`plan_yardim.ts` `gerekceMetni`) bilinmeyen kodda hata atar: iki kodun metni orada olmalı."""
     metin = (ARAYUZ / "ekranlar" / "plan_yardim.ts").read_text(encoding="utf-8")

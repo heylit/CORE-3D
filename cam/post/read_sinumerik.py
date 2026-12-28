@@ -1,7 +1,8 @@
 """
 Sinumerik doğal dil okuyucusu (SPEC 31): program metni → Toolpath listesi.
 
-Kabul: G0 G1 G2 G3 G17 G40 G54..G57 G71 G90 G94, M0 M3 M5 M6 M30, T, D, S, F, `; yorum`.
+Kabul: G0 G1 G2 G3 G17 G40 G54..G57 G71 G90 G94, M0 M3 M5 M6 M7 M8 M9 M30, T, D, S, F, `; yorum`.
+M7/M8/M9 (soğutma, SPEC AT3) yola yansımaz.
 `D` takım değişiminden sonra ve ilk hareketten önce gelmeli; `D0` veya `D`'siz hareket → CamError.
 `G70` (inç), `G91`, `CR=`, `AC/IC`, çevrimler, değişkenler → CamError. Mesajlarda 'satır <n>'.
 
@@ -19,7 +20,7 @@ from cam.post.format_sinumerik import SINUMERIK
 
 _WORD = re.compile(r"([A-Z])([+-]?(?:\d+\.?\d*|\.\d+))")
 G_OK = {0, 1, 2, 3, 17, 40, 54, 55, 56, 57, 71, 90, 94}
-M_OK = {0, 3, 5, 6, 30}
+M_OK = {0, 3, 5, 6, 7, 8, 9, 30}  # M7/M8/M9 soğutma (SPEC AT3): kabul, yola yansımaz
 LETTERS = set("GMXYZIJFSTD")
 G_REFUSED = {
     70: "G70 (inç) desteklenmiyor; birim dönüşümü yapılmaz",

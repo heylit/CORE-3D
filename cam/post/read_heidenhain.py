@@ -1,7 +1,7 @@
 """
 Heidenhain Klartext okuyucusu (SPEC 31): program metni → Toolpath listesi.
 
-Kabul: BEGIN PGM, END PGM, TOOL CALL n Z S, L, CC, C, CP IPA IZ, FMAX, F, R0, DR±, M3 M5 M30 M91,
+Kabul: BEGIN PGM, END PGM, TOOL CALL n Z S, L, CC, C, CP IPA IZ, FMAX, F, R0, DR±, M3 M5 M7 M8 M9 M30 M91,
 `CYCL DEF 247 DATUM SETTING ~` ve numarasız devam satırı `Q339=+<n>`, `; yorum`. Blok numaraları 0'dan
 ardışık (değilse CamError). FMAX bloğu modal F'yi değiştirmez. RL/RR, IX gibi artımsal koordinat, LP, CT,
 RND, CHF, diğer çevrimler, FN / Q parametreleri, END PGM'siz program → CamError. Mesajlarda 'satır <n>'
@@ -82,7 +82,7 @@ class _HeidenhainReader(_Reader):
                 if m.group(1) in w:
                     raise CamError(f"'{m.group(1)}' blokta iki kez var")
                 w[m.group(1)] = float(m.group(2))
-            elif t in ("R0", "FMAX", "DR+", "DR-", "M3", "M5", "M30", "M91"):
+            elif t in ("R0", "FMAX", "DR+", "DR-", "M3", "M5", "M7", "M8", "M9", "M30", "M91"):
                 bayrak.add(t)
             elif re.fullmatch(rf"F{_SAYI}", t):
                 if "F" in w:

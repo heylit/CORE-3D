@@ -57,6 +57,8 @@ class _Writer:
         self.p_true: tuple[float, float, float] | None = None  # yuvarlanmamış son nokta
         self.wcs: str | None = None  # SPEC 14: programa yazılacak iş sıfırı kodu
         self.length_offsets: dict[int, float] | None = None  # SPEC 14: GRBL G43.1 ofsetleri
+        self.coolant: str | None = None  # SPEC AT3: "M7" / "M8" / None
+        self.coolant_on = False
 
     # --- satır ve sayı yardımcıları -------------------------------------------------
     def emit(self, words: list[str]) -> None:
@@ -106,6 +108,12 @@ class _Writer:
         for line in lines:
             self.emit([line])
 
+    def coolant_off(self) -> None:
+        """Soğutma açıksa M9: her M5'ten ve program sonundan hemen önce (SPEC AT3)."""
+        if self.coolant_on:
+            self.emit(["M9"])
+            self.coolant_on = False
+
     def footer(self) -> None:
         for f in self.d.footer:
             self.emit([f])
@@ -123,6 +131,7 @@ class _Writer:
         changed = tool_id != self.state.tool
         if changed:
             if self.state.rpm is not None:
+                self.coolant_off()
                 self.emit(["M5"])
                 self.state.rpm = None
             words = [f"T{tool_id}"]
@@ -134,8 +143,12 @@ class _Writer:
             if self.length_offsets is not None:
                 self.emit(["G43.1", f"Z{self.c(self.length_offsets[tool_id])}"])
         if changed or S != self.state.rpm:
+            starts = self.state.rpm is None  # duran mil: başlatma (devir değişimi soğutmayı yinelemez)
             self.emit([f"S{S}", "M3"])
             self.state.rpm = S
+            if starts and self.coolant is not None:
+                self.emit([self.coolant])
+                self.coolant_on = True
         return changed
 
     def op_begin(self, tool_id: int, rpm: float, start: tuple[float, float, float]) -> None:
@@ -318,6 +331,7 @@ def write(
     stock_top: float | None = None,
     setup: Setup | None = None,
     length_offsets: dict[int, float] | None = None,
+    coolant: str | None = None,
 ) -> str:
     """Op listesini `dialect` diline çevirir. Önce her op doğrulanır (CamError).
 
@@ -328,7 +342,13 @@ def write(
 
     SPEC 14: `setup` verilirse bağlama denetimi, programda iş sıfırı kodu ve ham malzemeden güvenli Z;
     `length_offsets` (yalnız GRBL) her takım değişiminden sonra `G43.1 Z<ΔL>`.
+    SPEC AT3: `coolant` "M8" / "M7" → iş mili başlatmasından (duran milde `S M3`) hemen sonra M8/M7, her
+    M5'ten ve program sonundan hemen önce M9 (`cam.post.plan` ile aynı kural); `None` → çıktı öncekiyle aynı.
     """
+    if coolant is not None:
+        from cam.post.blocks import sogutma_kodu  # geç import: cam.post cam.gcode'u kullanır
+
+        coolant = sogutma_kodu(coolant, grbl=dialect.name == GRBL.name)
     for op in ops:
         if isinstance(op, Toolpath):
             op.validate()
@@ -367,9 +387,12 @@ def write(
 
         wcs = None if setup is None else setup.wcs.code
         z_s = float(safe_z)
-        blocks = plan(ops, dialect, program_no, z_s, stock_top, wcs=wcs, length_offsets=length_offsets)
+        blocks = plan(
+            ops, dialect, program_no, z_s, stock_top, wcs=wcs, length_offsets=length_offsets, coolant=coolant
+        )
         return format(blocks, dialect)
     w = _Writer(dialect, program_no)
+    w.coolant = coolant
     w.safe_z = float(safe_z)
     w.wcs = None if setup is None else setup.wcs.code
     w.length_offsets = length_offsets
@@ -380,5 +403,6 @@ def write(
         else:
             w.drill(op)
     w.retract()
+    w.coolant_off()
     w.footer()
     return "\n".join(w.lines) + "\n"

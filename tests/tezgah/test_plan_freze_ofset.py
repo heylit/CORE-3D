@@ -26,12 +26,6 @@ TAKIM = re.compile(r"^T(\d+)\b")
 
 pytestmark = pytest.mark.occt
 
-# Main'de kırmızı: düzeltme gelince bu işaret ayrı bir commit'le kaldırılır.
-HATA = pytest.mark.xfail(
-    strict=True,
-    reason="Plan → Freze aktarımı boy ofsetlerini ve iş sıfırını taşımıyor (DEVIR.md sorun 1)",
-)
-
 
 def _kod_satirlari(satirlar: list[str]) -> list[str]:
     """Yorum satırları (`(...)`) ve boş satırlar dışındaki satırlar."""
@@ -69,13 +63,11 @@ def test_plan_programi_beklenen_telafiler(programlar):
     assert _telafiler(plan) == BEKLENEN
 
 
-@HATA
 def test_freze_isi_g54_icerir(programlar):
     _, freze = programlar
     assert "G54" in freze[0].split(), freze[0]
 
 
-@HATA
 def test_freze_isi_her_takimda_g43_1(programlar):
     """Her takım satırının hemen ardından G43.1; değerler Plan programıyla ve beklenenle aynı."""
     plan, freze = programlar

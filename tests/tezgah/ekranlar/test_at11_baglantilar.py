@@ -378,6 +378,11 @@ def test_k3_alt_bosluk_3_tam_tasma(istemci):
     plan = r.json()["plan"]
     assert plan["secenekler"]["alt_bosluk"] == 3
     assert not [n for n in plan["notlar"] if n["kod"] == "delik_tasma_kisildi"]
+    # AT2 kapsam 3: iki delik için `alt_bosluk_kullanildi`, değer = stok altına inilen mm = b_tam − 3
+    kullanildi = [n for n in plan["notlar"] if n["kod"] == "alt_bosluk_kullanildi"]
+    assert {n["adres"] for n in kullanildi} == {"holes[0]", "holes[1]"}
+    assert all(n["deger"] == pytest.approx(B_TAM - 3.0, abs=1e-6) for n in kullanildi)
+    assert all(n["metin"].strip() and n["metin"] != n["kod"] for n in kullanildi)
     assert _t11_en_alt_z(_plan_gcode(istemci, "plan_blogu", 0)) == pytest.approx(-B_TAM, abs=1e-3)
 
 
@@ -398,3 +403,31 @@ def test_k3_arayuz_parca_alti_bosluk_alani():
     metin = (ARAYUZ / "ekranlar" / "plan.ts").read_text(encoding="utf-8")
     assert "Parça altı boşluk" in metin
     assert "alt_bosluk" in metin
+
+
+# ================================================================ AT1 / AT2 not kodlarının Tezgah metni
+
+# AT1 / AT2 kodunun ürettiği yeni not kodları (AT1 kodlayıcısı, cam/plan.py NOTE_CODES). Tezgah her notu
+# `NOT_METNI[kod]` ile çevirir; metni olmayan kod KeyError → 500 verir (sessiz hata da değil, çalışmaz).
+# Kod gelince `tests/tezgah/ekranlar/plan_ortak.py::NOT_KODLARI` bu ikisiyle genişletilir (test oturumu;
+# `test_plan.py::test_gerekce_ve_not_metinleri` tam eşitlik ister).
+YENI_NOT_KODLARI = ("uc_acisi_yok", "alt_bosluk_kullanildi")
+
+
+@kirmizi
+def test_yeni_not_kodlarinin_sunucu_metni():
+    """Sunucu (`_plan_kopru.NOT_METNI`) iki yeni kodu düz Türkçeye çevirir; metinler boş değil, koddan ve
+    birbirinden ve mevcut metinlerden farklı."""
+    pk = importlib.import_module("tezgah.ekranlar._plan_kopru")
+    for k in YENI_NOT_KODLARI:
+        m = pk.NOT_METNI[k]
+        assert isinstance(m, str) and m.strip() and m != k
+    assert len(set(pk.NOT_METNI.values())) == len(pk.NOT_METNI)
+
+
+@kirmizi
+def test_yeni_not_kodlarinin_arayuz_metni():
+    """Arayüz (`plan_yardim.ts` `gerekceMetni`) bilinmeyen kodda hata atar: iki kodun metni orada olmalı."""
+    metin = (ARAYUZ / "ekranlar" / "plan_yardim.ts").read_text(encoding="utf-8")
+    for k in YENI_NOT_KODLARI:
+        assert re.search(rf"\b{k}\s*:", metin), k

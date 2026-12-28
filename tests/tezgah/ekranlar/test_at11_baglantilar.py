@@ -28,7 +28,6 @@ import dataclasses
 import importlib
 import math
 import re
-import sys
 from pathlib import Path
 
 import pytest
@@ -53,22 +52,16 @@ ORNEK_IS = "flans-plakasi"  # tek örnek freze işi: 4 takım (T1..T4), 4 iş mi
 
 @pytest.fixture
 def istemci():
-    """Keşifle kurulan kabuk; her test başlangıç durumundan (`POST /api/sifirla`)."""
+    """Keşifle kurulan kabuk; her test başlangıç durumundan (`POST /api/sifirla`). Keşfin yüklediği ekran
+    modülleri paket sonunda `conftest.py` tarafından temizlenir (burada silmek sonraki testleri bozar)."""
     from fastapi.testclient import TestClient
 
     from tezgah.sunucu import uygulama
 
-    onceki = set(sys.modules)
-    try:
-        c = TestClient(uygulama(dist=None))
-        assert c.post("/api/sifirla").status_code == 200
-        yield c
-        c.post("/api/sifirla")
-    finally:
-        for k in list(sys.modules):
-            if k.startswith("tezgah.ekranlar.") and k not in onceki:
-                del sys.modules[k]
-        importlib.invalidate_caches()
+    c = TestClient(uygulama(dist=None))
+    assert c.post("/api/sifirla").status_code == 200
+    yield c
+    c.post("/api/sifirla")
 
 
 _YORUM = re.compile(r"\([^)]*\)|;.*$")

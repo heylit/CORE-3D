@@ -8,6 +8,7 @@ export default defineConfig({
   testDir: "tests",
   testMatch: "**/*.spec.ts",
   timeout: 60_000,
+  workers: 1, // bütün testler tek sunucuyu paylaşır; paralel işçiler birbirinin projesini sıfırlar
   use: {
     baseURL: "http://127.0.0.1:8725",
     // Tarayıcı Playwright'ın indirdiğinden farklıysa (ör. bulutta hazır Chromium) yolu buradan verilir.

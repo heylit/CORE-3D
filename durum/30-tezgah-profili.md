@@ -46,3 +46,18 @@ SPEC dosyasının "Açık sorular" / "Varsayımlar" bölümüne bakınız.
   M3'süz / M4'lü G84, G84 Q, Fanuc'ta M29'suz G84 → CamError; `check_machine` kılavuz F'yi feed_max'e tabi tutar.
   Sinumerik / Heidenhain'de kılavuz şimdilik CamError.
 - Sıradaki lehçeler Sinumerik ve Heidenhain: SPEC 31 öncelikli.
+
+## SPEC 40 Ek E2 — torna profili (2026-10-18)
+- İskelet: `cam/post/lathe.py` (`check_lathe`, `post_lathe`; NotImplementedError), `cam.post`'tan dışa açık.
+- Bağımlılık: E1 (`MachineProfile.validate()` `kind = "lathe"`, #107) birleşmeden örnek torna profili
+  (`ornek-fanuc-torna.json`) eklenemez (`builtin_machines()` yüklerken düşer); K16'nın eksenel delme kısmı E3'e (#88) bağlı.
+- Testler `tests/cam/test_post_lathe.py` (SPEC 40 K14–K16) ayrı test thread'inde; `test_post_machine.py` örnek listesi dörde çıkar.
+- Testler 3ba81cb (cherry-pick); kod ayrı commit'te: `check_lathe` (kurs, devir, feed·S, taret, freze yolu, G54),
+  `post_lathe` = `check_lathe` + `write_lathe` + başlığın 3 satırından sonra iki yorum; `post()` torna profilinde
+  CamError ("post_lathe kullanın"), `dialect_for` torna profilinde `FANUC_TORNA`.
+- Test durumu: 47 / 47 geçti (E3 #88 main'de).
+
+## GRBL takım boyu telafisi (2026-12-26)
+- `post(..., length_offsets=)` GRBL'de `plan()`'a geçer (`G43.1 Z<ΔL>`); diğer dillerde CamError kalır.
+- `length_offsets` verilmez ve takımların ölçü boyu farklıysa GRBL'de CamError (ikinci takım ΔL kadar yanlış Z'de keserdi).
+  Hiçbir takımın boyu bilinmiyorsa hata yoktur; denetim yalnız bilinen farkı yakalar.

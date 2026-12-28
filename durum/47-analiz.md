@@ -17,3 +17,11 @@
 - Test düzeltmesi: testler `Part.bbox()` / `Part.volume()`'u yöntem gibi çağırıyordu (ikisi `@property`);
   test thread'inin `18cae6e` commit'i cherry-pick edildi.
 - Doğrulama (yerel): `tests/tezgah/ekranlar` 62 geçti; vitest 100 geçti.
+- 2026-12-26, tet10 (SPEC 67a) ekrana bağlandı; kullanıcı kararı: iki örnek de tet10 ile açılır, tet4 "Eleman"
+  listesinde kalır. Yukarıdaki tet4 sayıları (−%5.6, −%16, h = 5) `order = 1` içindir. Yeni varsayılan h = 10:
+  - `konsol_kiris` uç sehimi Timoshenko'ya göre −%0,67; `delikli_plaka` max σxx Heywood Kt_g'ye göre +%3,2.
+  - `POST /{ad}/ag` isteğe bağlı `order` (1 | 2) alır; ağ önbelleği (örnek, h, order, max_nodes) ile belirlenir.
+  - Ekran 6 düğümlü yüzü 4 düz üçgenle çizer; kuvvet, hacim ve sonda eğri elemanın kendi şekil fonksiyonlarıyla.
+  - Sonda ters eşlemesi tam Newton: sabit köşe Jacobian'ı belirgin eğri kenarda yakınsamıyordu
+    (bağımsız test `test_sonda_tet10_egri_kenar` buldu).
+  - Açık: gmsh'in tet10 ağında Kt farkı +%3,2; en yüksek değer eleman boyuna bağlıdır, Yakınsama ile bakılmalı.

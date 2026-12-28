@@ -1,0 +1,28 @@
+/* SPEC 63 — tezgâha gönderme penceresi (freze). */
+.gn-kutu { width: min(680px, calc(100vw - 32px)); max-height: calc(100vh - 48px); overflow: auto; }
+.gn-kutu h2 { font: 700 20px/1.2 var(--baslik); margin: 0 0 4px; }
+.gn-kutu h3 { font: 600 13px var(--govde); margin: 16px 0 6px; }
+.gn-kutu p.gn-alt { color: var(--soluk); font-size: 13px; margin: 0 0 14px; }
+.gn-kutu h3 + p.gn-alt { margin-bottom: 8px; }
+.gn-form { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; }
+.gn-form .genis { grid-column: 1 / -1; }
+.gn-form label, .gn-gerekce { display: grid; align-content: start; gap: 4px; font-size: 12.5px; color: var(--soluk); }
+.gn-kutu :is(input:not([type="checkbox"]), select) {
+  width: 100%; background: var(--zemin); color: var(--yazi); border: 1px solid var(--cizgi); border-radius: 7px; padding: 7px 9px; font: inherit; font-size: 14px;
+}
+.gn-form small { color: var(--soluk); }
+.gn-satir { display: flex; gap: 8px; align-items: center; }
+.gn-satir select { flex: 1; min-width: 0; }
+.gn-kutu .uyari-kutu { margin-top: 12px; max-width: none; }
+.gn-kutu .uyari-kutu ul { margin: 4px 0 0; padding-left: 18px; }
+.gn-kutu p.gn-yol { font: 13px var(--mono); overflow-wrap: anywhere; margin: 14px 0 0; }
+.gn-kutu details { margin-top: 10px; font-size: 13px; }
+.gn-kutu pre { max-height: 220px; overflow: auto; margin: 6px 0 0; padding: 8px 10px; background: var(--zemin); border: 1px solid var(--cizgi); border-radius: 7px; font: 12px/1.5 var(--mono); }
+.gn-onay { display: flex; gap: 8px; align-items: flex-start; margin-top: 12px; font-size: 13.5px; }
+.gn-onay input { margin-top: 3px; flex: none; }
+.gn-kutu .kb-eylem { margin-top: 16px; }
+.gn-kutu .kb-eylem button:disabled { opacity: .45; cursor: default; }
+.gn-kutu button.birincil { background: var(--pirinc); border-color: var(--pirinc); color: #1b1407; }
+.gn-form.uc { grid-template-columns: repeat(3, 1fr); }
+@media (max-width: 560px) { .gn-form { grid-template-columns: 1fr; } }
+.gn-gerekce { margin: 8px 0 0 24px; }

@@ -13,6 +13,18 @@ CI yeşil olunca PR #40 birleştirilir (kullanıcı: "Yeşilse birleştir").
 | 2026-10-18 | tests/tezgah 86 · vitest 34 · Playwright 7 | 0 | `main` (SPEC 05 + CAM güvenliği #33) dalda; K3/K5/K6 gerçek simülasyonla yeşil. |
 
 ## Son oturum
+**2026-12-26 — arayüz ve deneyim (Freze, Çok eksen, Analiz, Model, üst çubuk)**
+- Freze: iş seçici, sayı kutuları, sıraya alınan parametre değişiklikleri, G-code indirme/kopyalama; Model'den gelen iş
+  salt okunur. Yeni uç `GET /api/ekran/freze/isler`.
+- Model: XY/XZ/YZ/yüzde eskiz, dikdörtgen, öğe silme, delik, ekle/kes, adım düzenleme ve silme, parametre ekleme/silme.
+  Yeni uç `GET /api/ekran/model/rapor`; PUT'ta `X-Tezgah-Kati: 1` kurulamayan modeli reddeder (422, model değişmez).
+  Geçmişin ortasına adım eklemek sonraki adımları artık silmez.
+- `modelleme.py`: bir yüzle çakışan +Z düzlemindeki kör delik derinliği o yüzden ölçülür (önceden parçanın üstünden).
+- Analiz: yakınsama, düğüm aralığı tam h olan kenarda sabitleme noktası bulunamadığı için duruyordu (yuvarlama); düzeltildi.
+  Seçim eklemek çözümü silmez.
+- Üst çubuk: proje menüsü (kayıtsız değişiklikte onay), tek komut paleti, geri al / yinele düğmeleri.
+- Bu oturum yalnız kod yazdı; `tests/` ve `tezgah/arayuz/tests/` değişmedi. Yeni davranışların testi ayrı oturuma kaldı.
+
 **2026-10-18**
 - Köprü (`tezgah/kopru.py`): hareket↔G-code satır eşlemesi (önek programlar; FANUC sabit çevrimleri delik başına),
   `cam.sim.simulate` (Machine(), cell=1.0, part_z=mesh_zmap) ile sim; noktalar/sim ikili biçimleri,
@@ -26,4 +38,5 @@ CI yeşil olunca PR #40 birleştirilir (kullanıcı: "Yeşilse birleştir").
 - Playwright yerel çalıştırma: `TEZGAH_PYTHON` ve `TEZGAH_CHROMIUM` ortam değişkenleri.
 
 ## Açık sorular
-- Yok.
+- Yok. Karar (kullanıcı, 2026-12-26): Model'de Ctrl Z proje geneli son değişikliği (parametre dahil) geri alır.
+  `model.e2e.spec.ts` K12 hâlâ n−1 bekliyor; ayrı test oturumu güncelleyecek.

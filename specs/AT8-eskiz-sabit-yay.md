@@ -4,8 +4,10 @@
 
 ## Sorun (doğrulandı, çalıştırılarak)
 ```python
-Sketch(points={'c': Point(0,0,True), 'a': Point(10,0,True), 'b': Point(0,10,True)},
-       entities={'y': Arc('c','a','b')})
+Sketch(
+    points={"c": Point(0, 0, True), "a": Point(10, 0, True), "b": Point(0, 10, True)},
+    entities={"y": Arc("c", "a", "b")},
+)
 ```
 `solve()` → `IndexError` (`sketch/solver.py:209`, `_redundant`: `np.linalg.svd(J)[0]` boş dizide). Bilinmeyen
 yok, Jacobian boş. CLAUDE.md altın kural 5 (sessiz/çirkin hata yok) ihlali.

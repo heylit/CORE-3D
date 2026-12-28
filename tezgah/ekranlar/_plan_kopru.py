@@ -788,9 +788,31 @@ class PlanOturumu:
                 V, T = _ters_cevir(np.asarray(V, dtype=float), np.asarray(T), plan.setups[0].stock)
             ag = (np.asarray(V, dtype=float), np.asarray(T))
         tanim = kopru.IsTanimi(
-            ad=ad, kurulum=plan.setups[bag], malzeme=g.malzeme, islemler=islemler, parca_ag=ag
+            ad=ad,
+            kurulum=plan.setups[bag],
+            malzeme=g.malzeme,
+            islemler=islemler,
+            parca_ag=ag,
+            boy_ofsetleri=_boy_ofsetleri(ops, g.lib, kopru.IsTanimi.dialect),
+            notlar=(ORNEK_TAKIM_NOTU,),
         )
         return ad, tanim
+
+
+def _boy_ofsetleri(ops, lib: ToolLibrary, dialect) -> dict[int, float] | None:
+    """Plan'ın kendi programındaki (`MillPlan.gcode`) GRBL boy farkları: ΔL_n = L_n − L_ilk.
+
+    Referans bağlamanın ilk takımıdır (Z sıfırı onunla alınır). GRBL dışı lehçede None: boy telafisi
+    tezgâhın takım tablosundadır. Freze'ye aktarılan iş böylece iş sıfırı (G54 …) ve takım başına
+    `G43.1` ile yazılır; Plan'dan inen programla aynı satırları taşır.
+    """
+    from cam.gcode import GRBL
+    from cam.tool_length import length_offsets
+
+    if dialect.name != GRBL.name:
+        return None
+    ids = list(dict.fromkeys(op.tool_id for op in ops))
+    return length_offsets(lib, ids, ref_id=ids[0])
 
 
 def _torna_parametreleri(op) -> dict[str, float]:

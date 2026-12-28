@@ -34,10 +34,7 @@ FX = 100.0
 ZETA = 0.01
 N_MODES = 6
 
-pytestmark = [
-    pytest.mark.occt,
-    pytest.mark.xfail(strict=True, reason="SPEC 68c K6: analiz.parca_harmonik henüz yok"),
-]
+pytestmark = pytest.mark.occt
 
 
 def parca_harmonik(*args, **kw):

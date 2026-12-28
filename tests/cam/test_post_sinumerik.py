@@ -191,7 +191,7 @@ HATALI = {
     "CR=": _degis("G3 X0 I-5 J0", "G3 X0 CR=5"),
     "G91": _degis("X10 F300\n", "G91\nX10 F300\n"),
     "bilinmeyen kod": _degis("Y10\n", "Y10\nG33\n"),
-    "bilinmeyen M": _degis("Y10\n", "Y10 M8\n"),
+    "bilinmeyen M": _degis("Y10\n", "Y10 M50\n"),  # M7/M8/M9 artık kabul (SPEC AT3 Kapsam 5)
     "AC": _degis("X10 F300", "X=AC(10) F300"),
     "degisken": _degis("Y10\n", "R1=5\nY10\n"),
     "cevrim": _degis("Y10\n", "Y10\nCYCLE81(5, 0, 1, -5)\n"),

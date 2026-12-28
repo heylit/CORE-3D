@@ -4,18 +4,17 @@ Dal: `claude/spec-45-modal-xigwto` (oturumun verdiği dal, güncel main'den yeni
 "Modal analiz ve kesme sehimi (SPEC 45)"
 
 ## Sıradaki adım
-**DURDURULDU (2026-10-18 19:08, kullanıcı: "yarım kalmayacak şekilde işleri durdur").** Nerede kaldı:
-- Dalda: iskelet (b612137), cherry-pick edilen test commit'i (336421d ← test thread 49ed78e), K5 SPEC düzeltmesi.
-- Kod (`core/harmonik.py`, `fileio/calculix.py`) yazıldı ama **commit edilmedi**: `test_k2_faz[modal/dogrudan]` test hatası
-  yüzünden pre-commit kırmızı (Açık sorular). Kod bu oturumun yerel `git stash`'inde ve aşağıdaki "Son oturum — Kod"
-  notunda tarif edildi; oturum kaybolursa notlardan yeniden yazılır.
-Sırada: test thread'inin `test_k2_faz` düzeltmesini cherry-pick et → kodu ayrı commit'te ekle → main'i merge et →
-push → GitHub pytest + kapi yeşilse birleştir. K6 (parça köprüsü, `analiz/harmonik.py`) 67b `FaceRef` main'e girince.
+**2026-12-28 (CORE-3D):** Dal `claude/project-thread-m9iw7t` (iskelet dalı `claude/spec-45-modal-xigwto` üzerine).
+Test düzeltmesi 4e34b29 cherry-pick edildi (iz korundu), kod `spec-68c-kod.patch`'ten ayrı commit'te eklendi,
+main merge edildi (`fileio/calculix.py` çakışması: 68a `to_inp_buckle` ve 56 `to_inp_thermal` ile birlikte tutuldu).
+Sırada: PR yeşilse birleştir. Ardından K6 (parça köprüsü, `analiz/harmonik.py`): `geometry.part.FaceRef` artık
+main'de; önce ayrı test oturumu `tests/analiz/test_harmonik_parca.py` yazar, sonra kod.
 
 ## Test durumu
 | Tarih | Geçen | Kalan | Not |
 |---|---|---|---|
 | 2026-10-18 | — | — | İskelet; SPEC 68c testleri henüz yok. |
+| 2026-12-28 | 48 | 0 | 68c testleri yeşil (K5 ccx yok → atlandı); tam suite PR açıklamasında. |
 | 2026-10-18 | 46 | 2 | Kod yerelde (commit edilmedi); `test_k2_faz[modal/dogrudan]` test hatası (Açık sorular), K5 ccx yok → atlandı. |
 
 ## Son oturum
@@ -43,6 +42,6 @@ push → GitHub pytest + kapi yeşilse birleştir. K6 (parça köprüsü, `anali
 - `analiz/harmonik.py` ve `analiz/__init__.py` satırı K6 ile ikinci aşamada (67b `FaceRef` arayüzü bekleniyor).
 
 ## Açık sorular
-- `tests/benchmarks/test_frf_cubuk.py::test_k2_faz` βL = 3.5 ve 4.5'te ±180° bekliyor; kapalı formda tan(3.5), tan(4.5) > 0
+- (ÇÖZÜLDÜ: test thread 4e34b29 ile düzeltti) `tests/benchmarks/test_frf_cubuk.py::test_k2_faz` βL = 3.5 ve 4.5'te ±180° bekliyor; kapalı formda tan(3.5), tan(4.5) > 0
   (βL = π karşı-rezonansından sonra uç yine fazda, 0°). İki yol ve kapalı form 0° veriyor. Test değiştirilmedi;
   koordinatör üzerinden test thread'ine bildirildi (2026-10-18).

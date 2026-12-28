@@ -12,7 +12,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 
 from cam import ops2d
-from cam.cutting import SpindleFeed, milling
+from cam.cevrimler import DwellDrillOp, TapOp, tap_rpm
+from cam.cutting import SpindleFeed, cutting_for, cutting_speed, milling, spindle_speed
 from cam.features import Features, recognize
 from cam.gcode import GRBL, Dialect, DrillOp, write
 from cam.geom2d import distance_to_region
@@ -34,7 +35,7 @@ from cam.setups import check_setup, clearance_height
 from cam.tool_length import length_offsets
 from geometry.part import Part
 
-KINDS = ("yuz_alma", "acik_bolge", "cep", "cep_kalan", "delik", "lamba")
+KINDS = ("yuz_alma", "acik_bolge", "cep", "cep_kalan", "delik", "lamba", "havsa", "kilavuz")
 UNPLANNED_CODES = (
     "kesme_verisi_yok",
     "takim_yok",
@@ -42,12 +43,23 @@ UNPLANNED_CODES = (
     "kesici_boy_yetmez",
     "ustten_erisilemez",
     "havsa_takimi_yok",
-    "kilavuz_cevrimi_yok",
+    "kilavuz_cevrimi_yok",  # AT1: artık üretilmez, geri uyum için kalır
+    "kilavuz_takimi_yok",
+    "dis_derinligi_yetmiyor",
     "baglama_carpismasi",
     "on_delik_yok",
     "genel_girinti",
 )
-NOTE_CODES = ("kose_artigi", "yan_paso_kisildi", "delik_tasma_kisildi", "uc_acisi_yok", "ikinci_baglama")
+NOTE_CODES = (
+    "kose_artigi",
+    "yan_paso_kisildi",
+    "delik_tasma_kisildi",
+    "uc_acisi_yok",
+    "ikinci_baglama",
+    "alt_bosluk_kullanildi",
+)
+FIT = 1e-6  # havşa açısı, kılavuz hatvesi ve çapı eşleşme toleransı (SPEC AT1)
+TAP_FEED_DECIMALS = 1  # TapOp varsayılanı: F = S·P bu basamakla tam yazılır
 ANG = 1e-6  # yön toleransı (SPEC 27 ile aynı)
 DAR_TOL = 1e-6  # mm, ada duvarı zarfa değiyor sayma toleransı
 S_RATIO = 0.5  # yan paso üst sınırı s_max = D/2 (SPEC 03 Ek A)
@@ -93,6 +105,7 @@ class MillOptions:
     alt_bosluk: float = 0.0  # mm, stok tabanının altındaki serbest boşluk (paralel / feda plaka; AT2)
     peck_limit: float = 3.0
     peck_q: float = 1.0
+    csk_dwell: float = 0.2  # s, havşa dibinde bekleme (G82; SPEC AT1 K2)
     hole_d_max: float = 20.0
     tol: float = 1e-3
     strict: bool = False
@@ -193,8 +206,10 @@ def _check_options(o: MillOptions) -> None:
         raise CamError(f"İşlem planı: plunge_ratio (0, 1] aralığında olmalı ({o.plunge_ratio})")
     for ad in ("clearance", "open_margin", "drill_tol", "breakthrough", "alt_bosluk"):
         _secenek(ad, getattr(o, ad), 0.0, True)
-    for ad in ("peck_limit", "peck_q", "hole_d_max", "tol"):
+    for ad in ("peck_limit", "peck_q", "hole_d_max", "tol", "csk_dwell"):
         _secenek(ad, getattr(o, ad), 0.0, False)
+    if abs(1000 * o.csk_dwell - round(1000 * o.csk_dwell)) > 1e-9:
+        raise CamError(f"İşlem planı: csk_dwell 1 ms'nin katı olmalı ({o.csk_dwell} s)")
 
 
 # ---------------------------------------------------------------- geometri yardımcıları
@@ -482,10 +497,62 @@ class _Plan:
             return None
         return min(boy, key=lambda t: (t.flute_length, t.id))
 
+    def csk_for(self, feature: str, h) -> Tool | None:
+        """AT1 §1: CHAMFER, tip_angle = csk_angle (±FIT), D ≥ csk_d, tip_d < d; en küçük D, sonra id."""
+        uygun = [
+            t
+            for t in self.lib.tools
+            if isinstance(t, Tool)
+            and t.kind is ToolKind.CHAMFER
+            and t.tip_angle is not None
+            and abs(t.tip_angle - h.csk_angle) <= FIT
+            and t.D >= h.csk_d - FIT
+            and t.tip_d < h.d
+        ]
+        if not uygun:
+            self.fail(
+                feature,
+                "havsa_takimi_yok",
+                f"Havşa Ø{h.csk_d:g} × {h.csk_angle:g}°: uygun havşa takımı yok"
+                f" (D ≥ Ø{h.csk_d:g}, uç < Ø{h.d:g})",
+            )
+            return None
+        veri = [t for t in uygun if self.material in t.cutting]
+        if not veri:
+            self.fail(feature, "kesme_verisi_yok", f"Havşa Ø{h.csk_d:g}: '{self.material}' kesme verisi yok")
+            return None
+        return min(veri, key=lambda t: (t.D, t.id))
+
+    def tap_for(self, feature: str, h) -> Tool | None:
+        """AT1 §2: TAP, pitch = hole.pitch ve D = thread_d (±FIT); en küçük id."""
+        uygun = [
+            t
+            for t in self.lib.tools
+            if isinstance(t, Tool)
+            and t.kind is ToolKind.TAP
+            and t.pitch is not None
+            and abs(t.pitch - h.pitch) <= FIT
+            and abs(t.D - h.thread_d) <= FIT
+        ]
+        if not uygun:
+            self.fail(
+                feature,
+                "kilavuz_takimi_yok",
+                f"Diş {h.thread} (Ø{h.thread_d:g} × {h.pitch:g}): uygun kılavuz yok",
+            )
+            return None
+        veri = [t for t in uygun if self.material in t.cutting]
+        if not veri:
+            self.fail(feature, "kesme_verisi_yok", f"Kılavuz {h.thread}: '{self.material}' kesme verisi yok")
+            return None
+        return min(veri, key=lambda t: t.id)
+
     def holes(self, holes) -> None:
         o = self.o
         gruplar: dict[tuple, list[tuple[float, float, int]]] = {}
         araclar: dict[int, Tool] = {}
+        havsalar: dict[tuple, list[tuple[float, float, int]]] = {}  # (T.id, z_ust, z) → noktalar
+        kilavuzlar: dict[tuple, list[tuple[float, float, int]]] = {}
         for i, hf in enumerate(holes):
             adres = f"holes[{i}]"
             if not hf.top_access:
@@ -520,11 +587,34 @@ class _Plan:
                 self.note(adres, "uc_acisi_yok", b, f"T{T.id} uç açısı yok: delik altta tam açılmayabilir")
             if b is not None and o.alt_bosluk > 0 and (alt := self.stock.zmin - z_dip) > 0:
                 self.note(adres, "alt_bosluk_kullanildi", alt, f"Stok altına {alt:g} mm inilir")
-            if h.csk_d > 0:
-                self.fail(adres, "havsa_takimi_yok", f"Havşa Ø{h.csk_d:g}: havşa takımı türü yok")
-            if h.thread:
-                self.fail(adres, "kilavuz_cevrimi_yok", f"Diş {h.thread}: kılavuz çevrimi (G84) yok")
-            agiz = Profile.circle((float(h.origin[0]), float(h.origin[1])), T.D / 2)
+            x, y = float(h.origin[0]), float(h.origin[1])
+            if h.csk_d > 0 and (C := self.csk_for(adres, h)) is not None:
+                # koni: yarıçap farkı (csk_d − tip_d)/2, yükseklik = fark · cot(φ/2)
+                h_c = (h.csk_d - C.tip_d) / (2 * math.tan(math.radians(C.tip_angle) / 2))
+                z_ust_c = self.malzeme_ustu(z_e, 0, Region(Profile.circle((x, y), C.D / 2)))
+                araclar[C.id] = C
+                havsalar.setdefault((C.id, z_ust_c, z_e - h_c), []).append((x, y, i))
+            if h.thread and (K := self.tap_for(adres, h)) is not None:
+                L_giris = K.lead * K.pitch  # AT1 K1: thread_depth tam diş boyu, uç payı lead·P
+                if not h.through:
+                    if h.thread_depth + L_giris > h.depth + 1e-9:
+                        self.fail(
+                            adres,
+                            "dis_derinligi_yetmiyor",
+                            f"Diş {h.thread}: {h.thread_depth:g} + giriş {L_giris:g} mm"
+                            f" > delik {h.depth:g} mm",
+                        )
+                        K = None
+                    else:
+                        z_tap = z_e - (h.thread_depth + L_giris)
+                else:  # taşma AT2 kuralıyla stok altı boşluğa kısılır
+                    tas = min(L_giris, z_e - h.depth - (self.stock.zmin - o.alt_bosluk))
+                    z_tap = z_e - h.depth - tas
+                if K is not None:
+                    z_ust_k = self.malzeme_ustu(z_e, 0, Region(Profile.circle((x, y), K.D / 2)))
+                    araclar[K.id] = K
+                    kilavuzlar.setdefault((K.id, z_ust_k, z_tap), []).append((x, y, i))
+            agiz = Profile.circle((x, y), T.D / 2)
             z_ust = self.malzeme_ustu(z_e, 0, Region(agiz))
             if (h.depth + z_ust - z_e) / T.D > o.peck_limit:
                 kind, q = "G83", o.peck_q * T.D
@@ -573,6 +663,37 @@ class _Plan:
                         0,
                         False,
                     )
+        # AT1 §3: matkap → havşa → kılavuz; her takımın delikleri kendi içinde tek op
+        for kind, tablo in (("havsa", havsalar), ("kilavuz", kilavuzlar)):
+            for (tid, z_ust, z), pts in sorted(tablo.items(), key=lambda g: (g[0][0], -g[0][1], g[0][2])):
+                self.cevrim(kind, araclar[tid], z_ust, z, _nearest(pts))
+
+    def cevrim(self, kind: str, T: Tool, z_ust: float, z: float, pts: list[tuple[float, float, int]]) -> None:
+        """Havşa (G82, DwellDrillOp) ya da kılavuz (G84, TapOp) op'u."""
+        o = self.o
+        z_safe = clearance_height(self.setups[0])
+        adres = "holes[" + ",".join(str(i) for i in sorted(p[2] for p in pts)) + "]"
+        ortak = dict(
+            name=kind,
+            tool=T,
+            start=(pts[0][0], pts[0][1], z_safe),
+            holes=[(x, y) for x, y, _ in pts],
+            z=z,
+            r=z_ust + o.clearance,
+            retract="G98",
+        )
+        if kind == "havsa":
+            sf = milling(T, self.material, o.n_max)
+            op = DwellDrillOp(rpm=sf.n, feed=sf.F, dwell=o.csk_dwell, **ortak)
+        else:
+            c = cutting_for(T, self.material)
+            n = spindle_speed(c.Vc, T.D)
+            if o.n_max is not None:
+                n = min(n, o.n_max)
+            S = tap_rpm(n, T.pitch, TAP_FEED_DECIMALS)  # F = S·P tam yazılır
+            sf = SpindleFeed(n=S, F=S * T.pitch, Vc=cutting_speed(S, T.D), f=T.pitch)
+            op = TapOp(rpm=S, feed_decimals=TAP_FEED_DECIMALS, **ortak)
+        self.add(kind, 0, adres, op, sf, None, None, T)
 
 
 def _nearest(pts: list[tuple[float, float, int]]) -> list[tuple[float, float, int]]:

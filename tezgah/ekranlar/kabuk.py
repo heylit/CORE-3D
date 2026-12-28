@@ -413,6 +413,8 @@ class Kabuk:
         yeni = dict(p.bolumler)
         for b in self._sira:
             yeni.setdefault(b, eski[b])
+        if BOLUM in eski:  # kabuğun kendi bölümü hep kalır; _disa_aktar ona dayanır
+            yeni.setdefault(BOLUM, eski[BOLUM])
         for anahtar, o in p.onbellek.items():
             self._depo.setdefault(o.girdi_ozeti, {})[anahtar] = o.veri
         uyarilar = list(p.uyarilar)

@@ -90,6 +90,7 @@ class MillOptions:
     open_margin: float = 1.0
     drill_tol: float = 0.01
     breakthrough: float = 1.0
+    alt_bosluk: float = 0.0  # mm, stok tabanının altındaki serbest boşluk (paralel / feda plaka; AT2)
     peck_limit: float = 3.0
     peck_q: float = 1.0
     hole_d_max: float = 20.0
@@ -108,6 +109,7 @@ class MillPlan:
     ops: tuple[PlannedOp, ...]
     unplanned: tuple[Unplanned, ...]
     notes: tuple[PlanNote, ...]
+    alt_bosluk: float = 0.0  # mm, MillOptions.alt_bosluk; doğrulamada stok altı sınırı (AT2)
 
     def ops_for(self, setup: int) -> list[Toolpath | DrillOp]:
         """Bir bağlamanın işlemleri, plan sırasıyla."""
@@ -137,7 +139,10 @@ class MillPlan:
                 continue
             ids = list(dict.fromkeys(o.tool_id for o in self.ops if o.setup == i))
             lo = length_offsets(lib, ids, ref_id=ids[0]) if dialect.name == GRBL.name else None
-            out.append(write(ops, dialect, program_no=program_no + i, setup=setup, length_offsets=lo))
+            alt = self.alt_bosluk if i == 0 else 0.0
+            out.append(
+                write(ops, dialect, program_no=program_no + i, setup=setup, length_offsets=lo, alt_bosluk=alt)
+            )
         return out
 
 
@@ -186,7 +191,7 @@ def _check_options(o: MillOptions) -> None:
     _secenek("plunge_ratio", o.plunge_ratio, 0.0, False)
     if o.plunge_ratio > 1:
         raise CamError(f"İşlem planı: plunge_ratio (0, 1] aralığında olmalı ({o.plunge_ratio})")
-    for ad in ("clearance", "open_margin", "drill_tol", "breakthrough"):
+    for ad in ("clearance", "open_margin", "drill_tol", "breakthrough", "alt_bosluk"):
         _secenek(ad, getattr(o, ad), 0.0, True)
     for ad in ("peck_limit", "peck_q", "hole_d_max", "tol"):
         _secenek(ad, getattr(o, ad), 0.0, False)
@@ -306,7 +311,7 @@ class _Plan:
     def add(self, kind, setup, feature, op, sf, a_p, s, tool) -> bool:
         """Bağlama denetiminden geçerse işlemi ekler; geçmezse baglama_carpismasi."""
         try:
-            check_setup(self.setups[setup], [op])
+            check_setup(self.setups[setup], [op], alt_bosluk=self.o.alt_bosluk if setup == 0 else 0.0)
         except CamError as e:
             self.fail(feature, "baglama_carpismasi", str(e))
             return False
@@ -494,7 +499,7 @@ class _Plan:
             z_e = float(h.origin[2])
             if h.through:
                 b_tam = o.breakthrough + self.uc_boyu(h.d)  # matkabın tam çapı alt yüzü geçsin
-                b = min(b_tam, z_e - h.depth - self.stock.zmin)
+                b = min(b_tam, z_e - h.depth - (self.stock.zmin - o.alt_bosluk))
                 z_dip = z_e - h.depth - b
             else:
                 b = None
@@ -503,12 +508,18 @@ class _Plan:
             if T is None:
                 continue
             if b is not None and b < b_tam:
-                detay = f"Stok altına inilmez: taşma {b:g} mm"
+                detay = (
+                    f"Stok altına inilmez: taşma {b:g} mm"
+                    if o.alt_bosluk == 0
+                    else f"Stok altı boşluk {o.alt_bosluk:g} mm: taşma {b:g} mm"
+                )
                 if b < self.uc_boyu(h.d):
                     detay += f"; uç konisi {self.uc_boyu(h.d):.3g} mm, delik altta tam çapa açılmaz"
                 self.note(adres, "delik_tasma_kisildi", b, detay)
             elif b is not None and T.tip_angle is None:
                 self.note(adres, "uc_acisi_yok", b, f"T{T.id} uç açısı yok: delik altta tam açılmayabilir")
+            if b is not None and o.alt_bosluk > 0 and (alt := self.stock.zmin - z_dip) > 0:
+                self.note(adres, "alt_bosluk_kullanildi", alt, f"Stok altına {alt:g} mm inilir")
             if h.csk_d > 0:
                 self.fail(adres, "havsa_takimi_yok", f"Havşa Ø{h.csk_d:g}: havşa takımı türü yok")
             if h.thread:
@@ -677,6 +688,7 @@ def plan_mill_features(
         ops=tuple(ops),
         unplanned=unplanned,
         notes=tuple(sorted(P.notes, key=lambda n: (n.feature, n.code))),
+        alt_bosluk=o.alt_bosluk,
     )
 
 

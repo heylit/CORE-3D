@@ -32,11 +32,6 @@ from tezgah.ekranlar import kabuk as kabuk_mod  # noqa: E402
 KOK = Path(__file__).resolve().parents[2]
 ORNEK = KOK / "tests" / "fileio" / "goc" / "deneme-sema1.3dc"
 
-KIRMIZI = pytest.mark.xfail(
-    strict=True, reason="AT10: Kabuk._yukle goc/kaynak_yol alanlarını taşımıyor, yedek alınmıyor"
-)
-
-
 def _deneme_kaydi() -> GocKaydi:
     k = GocKaydi()
     k.kaydet(Goc("deneme", 1, lambda b: {**copy.deepcopy(b), "sema": 2, "goc": "1-2"}, "deneme 1 → 2"))
@@ -92,7 +87,6 @@ def test_fileio_level_backup_still_works(tmp_path, deneme_goc):
 # ---------------------------------------------------------------------------
 
 
-@KIRMIZI
 def test_k1_shell_carries_migration_fields(tmp_path, deneme_goc):
     f = _eski_kopya(tmp_path)
     k = kabuk_mod.Kabuk([])
@@ -102,7 +96,6 @@ def test_k1_shell_carries_migration_fields(tmp_path, deneme_goc):
     assert p.kaynak_yol is not None and Path(p.kaynak_yol).resolve() == f.resolve()
 
 
-@KIRMIZI
 def test_k1_save_same_path_makes_backup(tmp_path, deneme_goc):
     f = _eski_kopya(tmp_path)
     ozgun = _sha(f)
@@ -117,7 +110,6 @@ def test_k1_save_same_path_makes_backup(tmp_path, deneme_goc):
     assert dict(pj.ac(f).goc) == {}
 
 
-@KIRMIZI
 def test_k1_save_without_path_uses_last_path_and_backs_up(tmp_path, deneme_goc):
     """`kaydet()` yolsuz çağrılınca son açılan yola yazar: bu da 'aynı yol' sayılır."""
     f = _eski_kopya(tmp_path)
@@ -130,7 +122,6 @@ def test_k1_save_without_path_uses_last_path_and_backs_up(tmp_path, deneme_goc):
     assert hashlib.sha256((tmp_path / y[0]).read_bytes()).hexdigest() == ozgun
 
 
-@KIRMIZI
 def test_k1_rest_open_save_makes_backup(tmp_path, deneme_goc):
     from fastapi.testclient import TestClient
 
@@ -223,7 +214,6 @@ def test_k3_save_as_then_same_original_untouched(tmp_path, deneme_goc):
 # ---------------------------------------------------------------------------
 
 
-@KIRMIZI
 def test_k4_failed_open_keeps_previous_project_backup_rule(tmp_path, deneme_goc):
     """Eski proje açıkken bozuk bir dosya açılamazsa önceki proje (göç bilgisi ve kaynağı) yerinde kalır:
     ardından aynı yola kayıt hâlâ yedek alır."""

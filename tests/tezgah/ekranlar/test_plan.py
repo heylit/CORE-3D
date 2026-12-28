@@ -62,7 +62,6 @@ def _plan_sozlugu(g, plan, **kw) -> dict:
 # ---------------------------------------------------------------- SPEC 29'suz saf parçalar
 
 
-@pytest.mark.xfail(strict=True, reason="SPEC AT1: kilavuz_takimi_yok / dis_derinligi_yetmiyor metni yok")
 def test_gerekce_ve_not_metinleri():
     """SPEC 29 §1 (10) + SPEC AT1 (2) gerekçe kodu ve 4 not kodunun düz Türkçesi var; metinler farklı."""
     assert set(pk.GEREKCE_METNI) == set(o.GEREKCE_KODLARI)
@@ -516,7 +515,6 @@ def test_sessiz_atlama_silinen_adres(ad):
         assert o.kontrol(o.jt(pk.kontroller(Q)), "sessiz_atlama")["durum"] == "hata", a
 
 
-@pytest.mark.xfail(strict=True, reason="SPEC AT1: kılavuz takımı yokken kilavuz_takimi_yok")
 def test_sessiz_atlama_engelli():
     """`plan_engelli`: gerekçe kodları tam olarak dört kod; `kose_artigi` notu SPEC 29 K3 formülüyle.
 

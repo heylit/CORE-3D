@@ -36,7 +36,7 @@ from cam.post.blocks import (
     sogutma_kodu,
 )
 from cam.post.check import check_machine, check_safe_z, machine_extents
-from cam.post.format_heidenhain import HEIDENHAIN, format_heidenhain
+from cam.post.format_heidenhain import HEIDENHAIN, HEIDENHAIN_CEVRIM, format_heidenhain
 from cam.post.format_iso import HAAS, _guvenli_z, format, plan
 from cam.post.format_sinumerik import SINUMERIK, SINUMERIK_CEVRIM, format_sinumerik
 from cam.post.lathe import check_lathe, post_lathe
@@ -49,6 +49,7 @@ from cam.post.read_sinumerik import read_sinumerik
 __all__ = [
     "HAAS",
     "HEIDENHAIN",
+    "HEIDENHAIN_CEVRIM",
     "SINUMERIK",
     "SINUMERIK_CEVRIM",
     "Arc",
@@ -104,6 +105,16 @@ def dialect_for(machine: MachineProfile) -> Dialect | LatheDialect:
     return d
 
 
+def _cevrimli(machine: MachineProfile) -> Dialect:
+    """`post(cycles=True)` lehçesi: Sinumerik → `SINUMERIK_CEVRIM` (AT4), Heidenhain → `HEIDENHAIN_CEVRIM`
+    (AT5); başka dilde CamError (ISO dilleri çevrimi zaten yazar, seçim yok)."""
+    if machine.controller == "sinumerik":
+        return SINUMERIK_CEVRIM
+    if machine.controller == "heidenhain":
+        return HEIDENHAIN_CEVRIM
+    raise CamError(f"{machine.controller}: cycles=True yalnız Sinumerik (AT4) ve Heidenhain'de (AT5) geçerli")
+
+
 def _ayni_boy(ops: list[Toolpath | DrillOp], machine: MachineProfile) -> None:
     """Ofsetsiz GRBL programında ölçü boyları (gauge_length) farklıysa CamError: ikinci takım
     ΔL kadar yanlış Z'de keserdi. Boyu bilinmeyen takım, boyu bilinenle aynı sayılmaz."""
@@ -131,21 +142,21 @@ def post(
 
     `length_offsets` (yalnız GRBL, SPEC 14): her takım değişiminden sonra `G43.1 Z<ΔL>`. GRBL'de takım boyu
     tablosu olmadığından, verilmezse bütün takımların ölçü boyu aynı olmalıdır.
-    `cycles` (AT4, yalnız Sinumerik): True → delik op'ları `MCALL CYCLE81..84` ile (`SINUMERIK_CEVRIM`);
+    `cycles` (AT4, Sinumerik): True → delik op'ları `MCALL CYCLE81..84` ile (`SINUMERIK_CEVRIM`);
     RFP = `stock_top`, verilmezse kurulumun ham malzeme üstü. False → çıktı öncekiyle bayt bayt aynı.
     `coolant` (SPEC AT3): "M8" sıvı, "M7" sis (GRBL'de yok), `None` → soğutma yazılmaz (çıktı bayt bayt aynı).
+    `cycles` (SPEC AT5, Heidenhain): True → `CYCL DEF 200 / 203 / 207` + `M99` (G82 ve kılavuz da);
+    başka dillerde True → CamError.
     Önce bütün denetimler: ihlalde CamError, metin üretilmez."""
     if machine.kind == "lathe":
         raise CamError(f"Tezgâh profili '{machine.name}' torna profili; post_lathe kullanın")
     if length_offsets is not None and machine.controller != "grbl":
         raise CamError(f"{machine.controller}: length_offsets (G43.1 takım boyu) yalnız GRBL'de geçerli")
     coolant = sogutma_kodu(coolant, grbl=machine.controller == "grbl")
-    if cycles and machine.controller != "sinumerik":
-        raise CamError(f"{machine.controller}: cycles=True (AT4 çevrim seçimi) yalnız Sinumerik'te geçerli")
     check_machine(machine, ops, setup, program_no)
     if machine.controller == "grbl" and length_offsets is None:
         _ayni_boy(ops, machine)
-    d = replace(SINUMERIK_CEVRIM if cycles else dialect_for(machine), decimals=machine.decimals)
+    d = replace(_cevrimli(machine) if cycles else dialect_for(machine), decimals=machine.decimals)
     check_safe_z(machine, ops, setup, _guvenli_z(ops, d, safe_z, stock_top))
     blocks = plan(
         ops,

@@ -18,8 +18,9 @@ El hesapları (z_e = 20, depth = 20, parça tabanı = stok tabanı = 0, breakthr
 Yorum (SPEC K1 "not yok"): K1'deki "not yok" `delik_tasma_kisildi` için okundu; Kapsam 3 gereği
 `alt_bosluk > 0` iken taşan delikte `alt_bosluk_kullanildi` notu beklenir.
 
-Kapsam 5 (simülasyonun stok altı dalmayı çarpışma saymaması) için SPEC bir arayüz ve kabul kriteri
-vermiyor; burada test edilmedi.
+Kapsam 5 (stok altı dalma `alt_bosluk` içinde serbest, daha derini çarpışma) bağlama denetimi
+`cam.setups.check_setup(..., *, alt_bosluk)` üzerinden doğrudan sınanır: K1 planının delik op'u (z = −2,98)
+alt_bosluk = 3 ile geçer, 2,5 ile (−2,98 < −2,5) ve 0 ile `CamError` verir.
 """
 
 from __future__ import annotations
@@ -34,10 +35,9 @@ from cam.gcode import FANUC, DrillOp, write
 from cam.model import CamError, Stock, ToolLibrary
 from cam.plan import MillOptions, MillPlan, plan_mill_features
 from cam.profile import Profile
+from cam.setups import check_setup
 from geometry.part import Hole
 from tests.cam.plan_ek_a import MALZEME, freze_takimlari
-
-XFAIL = pytest.mark.xfail(strict=True, reason="SPEC AT2: MillOptions.alt_bosluk henüz uygulanmadı")
 
 ASAGI = (0.0, 0.0, -1.0)
 STOK = Stock(-2, -2, 0, 102, 62, 22)  # stok tabanı = parça tabanı = 0
@@ -91,7 +91,6 @@ def test_el_hesabi_uc_konisi():
 # ---------------------------------------------------------------- K1
 
 
-@XFAIL
 def test_k1_bosluk_yeterli_tam_tasma():
     p = plan(ozellik(holes=[delik(6.6, 20, True)]), alt_bosluk=3.0)
     d = delik_op(p)
@@ -106,7 +105,6 @@ def test_k1_bosluk_yeterli_tam_tasma():
 # ---------------------------------------------------------------- K2
 
 
-@XFAIL
 def test_k2_bosluk_yetersiz_kisilir():
     p = plan(ozellik(holes=[delik(6.6, 20, True)]), alt_bosluk=1.5)
     d = delik_op(p)
@@ -123,7 +121,6 @@ def test_k2_bosluk_yetersiz_kisilir():
 # ---------------------------------------------------------------- K3
 
 
-@XFAIL
 def test_k3_sifir_mevcut_davranis():
     p = plan(ozellik(holes=[delik(6.6, 20, True)]), alt_bosluk=0.0)
     d = delik_op(p)
@@ -135,7 +132,6 @@ def test_k3_sifir_mevcut_davranis():
     assert not_(p, "alt_bosluk_kullanildi") is None
 
 
-@XFAIL
 @pytest.mark.parametrize("lib", [None, "ek_a"], ids=["uclu", "ek_a"])
 def test_k3_sifir_varsayilanla_bayt_bayt_ayni(lib):
     """alt_bosluk = 0 açıkça verilince plan ve G-code varsayılan seçeneklerle birebir aynı."""
@@ -158,7 +154,6 @@ def test_k3_sifir_varsayilanla_bayt_bayt_ayni(lib):
 # ---------------------------------------------------------------- K4
 
 
-@XFAIL
 @pytest.mark.parametrize("deger", [-1.0, math.nan, math.inf, -math.inf], ids=["-1", "nan", "inf", "-inf"])
 def test_k4_gecersiz_alt_bosluk(deger):
     with pytest.raises(CamError):
@@ -168,7 +163,6 @@ def test_k4_gecersiz_alt_bosluk(deger):
 # ---------------------------------------------------------------- K5
 
 
-@XFAIL
 @pytest.mark.parametrize("alt", [1.5, 3.0, 50.0])
 def test_k5_kor_delik_etkilenmez(alt):
     F = ozellik(holes=[delik(6.6, 10, False)])
@@ -179,3 +173,18 @@ def test_k5_kor_delik_etkilenmez(alt):
     assert a.notes == b.notes
     assert not_(b, "alt_bosluk_kullanildi") is None
     assert gcode(a) == gcode(b)
+
+
+# ---------------------------------------------------------------- Kapsam 5
+
+
+@pytest.mark.parametrize("alt,gecer", [(3.0, True), (B_TAM + 1e-6, True), (2.5, False), (0.0, False)])
+def test_kapsam5_baglama_denetimi_alt_bosluk(alt, gecer):
+    p = plan(ozellik(holes=[delik(6.6, 20, True)]), alt_bosluk=3.0)
+    ops = p.ops_for(0)
+    assert delik_op(p).z == pytest.approx(-B_TAM, abs=1e-5)
+    if gecer:
+        check_setup(p.setups[0], ops, alt_bosluk=alt)
+    else:
+        with pytest.raises(CamError):
+            check_setup(p.setups[0], ops, alt_bosluk=alt)

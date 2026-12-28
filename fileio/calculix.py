@@ -134,4 +134,52 @@ def to_inp_steady_state(
 
     Model bloğu to_inp ile aynı; yükler *CLOAD genlikleri. ρ ≤ 0 veya geçersiz girdi → ModelError.
     """
-    raise NotImplementedError("SPEC 68c: to_inp_steady_state")
+    for ad, deger in (("f_min", f_min), ("f_max", f_max), ("bias", bias), ("zeta", zeta)):
+        if not np.isfinite(deger):
+            raise ModelError(f"Harmonik girdi: {ad} sonlu olmalı ({ad}={deger})")
+    if not 0.0 <= f_min < f_max:
+        raise ModelError(f"Harmonik girdi: 0 ≤ f_min < f_max olmalı (f_min={f_min}, f_max={f_max})")
+    for ad, deger in (("n_points", n_points), ("n_modes", n_modes)):
+        if isinstance(deger, bool) or not isinstance(deger, int | np.integer) or deger < 1:
+            raise ModelError(f"Harmonik girdi: {ad} pozitif tamsayı olmalı ({ad}={deger!r})")
+    if not 0.0 < zeta < 1.0:
+        raise ModelError(f"Harmonik girdi: zeta 0 < ζ < 1 olmalı (zeta={zeta})")
+    if bias <= 0.0:
+        raise ModelError(f"Harmonik girdi: bias pozitif olmalı (bias={bias})")
+    if not model.loads:
+        raise ModelError("Harmonik girdi: modelde yük yok")
+    for m in model.materials:
+        if m.rho <= 0.0:
+            raise ModelError(f"Harmonik girdi: malzeme '{m.name}' için ρ > 0 olmalı (rho={m.rho})")
+
+    # Model bloğu to_inp'ten (adım öncesi); her *ELASTIC satırından sonra *DENSITY
+    statik = to_inp(model).splitlines()
+    adim = statik.index("*STEP")
+    out: list[str] = []
+    yogunluk = iter(m.rho for m in model.materials)
+    satirlar = iter(statik[:adim])
+    for satir in satirlar:
+        out.append(satir)
+        if satir == "*ELASTIC":
+            out += [next(satirlar), "*DENSITY", _g(next(yogunluk))]
+
+    # 1. adım: öz frekanslar (sonraki adım için saklanır), sınır koşulları burada
+    yuk_basi, cikti_basi = statik.index("*CLOAD"), statik.index("*NODE PRINT, NSET=NALL")
+    out += ["*STEP", "*FREQUENCY, STORAGE=YES", str(int(n_modes)), *statik[adim + 2 : yuk_basi], "*END STEP"]
+
+    # 2. adım: durağan harmonik tepki, modal sönüm, kuvvet genlikleri
+    yuk = statik[yuk_basi:cikti_basi]
+    out += [
+        "*STEP",
+        "*STEADY STATE DYNAMICS",
+        f"{_g(f_min)}, {_g(f_max)}, {int(n_points)}, {_g(bias)}",
+        "*MODAL DAMPING",
+        f"1, {int(n_modes)}, {_g(zeta)}",
+        *yuk,
+        "*NODE PRINT, NSET=NALL",
+        "U",
+        "*NODE FILE",
+        "U",
+        "*END STEP",
+    ]
+    return "\n".join(out) + "\n"

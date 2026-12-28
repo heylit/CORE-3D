@@ -33,9 +33,6 @@ KT_BEKLENEN = KC11 * H_M ** (-MC)
 ACILAR = {"karsi": (0.0, math.pi / 2), "ayni": (math.pi / 2, math.pi)}
 N_ARALIK = (3000.0, 30000.0)
 
-# Kod yokken iskelet NotImplementedError verir; kod gelince bu işaret ayrı bir commit'le kaldırılır.
-HATA = pytest.mark.xfail(strict=True, reason="SPEC 71 K7 henüz uygulanmadı (kesme_katsayisi iskelet)")
-
 
 def malzemeler():
     return [
@@ -62,7 +59,6 @@ def test_beklenen_deger_elle():
     assert KT_BEKLENEN == pytest.approx(3384.378, rel=1e-6)
 
 
-@HATA
 @pytest.mark.parametrize("malzeme", malzemeler())
 @pytest.mark.parametrize("yon", ["karsi", "ayni"])
 def test_kesme_katsayisi_yarim_daldirma(malzeme, yon):
@@ -72,7 +68,6 @@ def test_kesme_katsayisi_yarim_daldirma(malzeme, yon):
     assert K_t == pytest.approx(KT_BEKLENEN, rel=1e-12, abs=0.0)
 
 
-@HATA
 @pytest.mark.parametrize("malzeme", malzemeler())
 @pytest.mark.parametrize("yon", ["karsi", "ayni"])
 def test_lob_freze_malzemeden_K_t(malzeme, yon):
@@ -82,7 +77,6 @@ def test_lob_freze_malzemeden_K_t(malzeme, yon):
     assert lob.varsayilan_Kr is True
 
 
-@HATA
 @pytest.mark.parametrize("eksik", [{"kc11": None, "mc": MC}, {"kc11": KC11, "mc": None}])
 def test_kienzle_verisi_eksik_hata(eksik):
     """kc11 / mc yoksa sessiz varsayılan yok: CamError."""

@@ -421,7 +421,8 @@ class Kabuk:
                 metin = f"bölüm {b!r}: hiçbir ekran sahiplenmiyor; olduğu gibi korunur"
                 uyarilar.append(pj._uyari("proje_bilinmeyen_bolum", metin))
         self._yay(eski, yeni, set(self._sira), kendisi=True)
-        self._proje = Proje(p.ad, yeni, {}, p.gecmis, tuple(uyarilar))
+        # AT10: goc ve kaynak_yol taşınır; yoksa fileio.proje.kaydet B1 §4 yedeğini alamaz
+        self._proje = replace(p, bolumler=yeni, onbellek={}, uyarilar=tuple(uyarilar))
         self._yol, self._kirli, self.son_etki = yol, False, None
         self._kurtarma_sifirla()
 

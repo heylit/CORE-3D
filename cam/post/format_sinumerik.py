@@ -22,7 +22,8 @@ AT4: `SINUMERIK_CEVRIM` (`post(..., cycles=True)`) delik op'larını modal çağ
   SST kılavuz devri, SST1 geri çıkış devri.
 RTP, RFP, DP mutlak; DPR artımlı (hep boş); SDIS işaretsiz, R = RFP + SDIS.
 Eşleme: RTP = G98 → çevrim öncesi Z (op başı), G99 → R; RFP = malzeme üstü (`stock_top`, yoksa kurulumun
-ham malzeme üstü); DP = dip Z; CYCLE83: FDEP = RFP − Q, DAM = Q, FRF = 1, VARI = 1; CYCLE84: SDAC = 3,
+ham malzeme üstü), R bunun altındaysa (alnı işlenmiş yüzeyde delik) RFP = R ve SDIS = 0; DP = dip Z;
+CYCLE83: FDEP = RFP − Q, DAM = Q, FRF = 1, VARI = 1; CYCLE84: SDAC = 3,
 SST = SST1 = devir, M29 yazılmaz (rijit kılavuz çevrimin kendisidir).
 """
 
@@ -104,15 +105,16 @@ class _SinumerikFormatter(_Formatter):
         if rtp is None:
             raise CamError("Sinumerik çevrimi: geri çekme düzlemi (RTP) bilinmiyor")
         self.rtp = rtp  # MCALL kapanınca takım burada
-        sdis = b.r - self.rfp
-        if sdis < 0:
-            raise CamError(f"Sinumerik çevrimi: R ({b.r:g}) malzeme üstünün ({self.rfp:g}) altında; SDIS < 0")
+        # Delik ağzı ham malzeme üstünün altında olabilir (alın işlenmiş yüzey, R ham üstün altında):
+        # RFP = min(malzeme üstü, R) → SDIS ≥ 0 ve RFP + SDIS = R her zaman.
+        rfp = min(self.rfp, b.r)
+        sdis = b.r - rfp
         c = self.c
-        a = [c(rtp), c(self.rfp), c(sdis), c(b.z), ""]
+        a = [c(rtp), c(rfp), c(sdis), c(b.z), ""]
         if b.kind == "G82":
             a.append(sayi(b.p or 0.0, DTB_DECIMALS))
         elif b.kind == "G83":
-            a += [c(self.rfp - b.q), "", c(b.q), "", "", "1", "1"]
+            a += [c(rfp - b.q), "", c(b.q), "", "", "1", "1"]
         elif b.kind == "G84":
             if b.pitch is None or self.rpm is None:
                 raise CamError("Sinumerik CYCLE84: hatve (PIT) veya devir (SST) bilinmiyor")

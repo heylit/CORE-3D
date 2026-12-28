@@ -40,6 +40,7 @@ kaldırır; kod oturumu o commit'i cherry-pick eder; pytest + kapi GitHub'da ye�
   ve çıkış G1, F = SST·PIT. Desteklenmeyen dolu parametre CamError.
 - [Tahmin] MCALL'dan sonraki ilk konum satırı takımın zaten bulunduğu noktayı yeniden yazar (X10 Y10);
   Siemens'in bu satırda çevrimi çalıştırdığı varsayıldı. SPEC 48 kuru çalıştırmasında DMU'da doğrulanmalı.
-- K5'in AT1 uçtan uca yarısı test oturumunda (AT1 main'de: 3a44c00).
+- K5 AT1 uçtan uca (test c7f9943) gerçek hata buldu: alnı işlenmiş yüzeyde R (21) ham üstün (22) altında,
+  SDIS < 0 CamError. Düzeltme: op başına RFP = min(malzeme üstü, R), SDIS = R − RFP ≥ 0.
 
 **2026-12-28** — SPEC metni `specs/`'e kondu; testler yazıldı (Siemens kaynağıyla parametre kontrolü).

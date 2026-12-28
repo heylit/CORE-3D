@@ -1,4 +1,4 @@
-# 3D-CORE devir özeti (27 Aralık 2026)
+# 3D-CORE devir özeti (27 Aralık 2026, 28 Aralık'ta güncellendi)
 
 > Projeye başka bir yerden devam edecek kişi ya da oturum için. Parantez içindeki sayılar PR numarasıdır.
 > SPEC'lerin ayrıntısı `durum/NN-*.md` dosyalarında, çalışma kuralları `CLAUDE.md` ve `BASLANGIC.md` içindedir.
@@ -10,14 +10,15 @@
 
 - **Yeniden klonlayın.** Commit kimlikleri değişti; eski klonu ya da eski dalları buraya push veya merge etmeyin.
 - **PR numaraları** bu belgede, `durum/` dosyalarında ve commit mesajlarında eski 3D-CORE deposuna aittir.
-  Belgelerdeki commit kimlikleri de oranındır.
-- **Taşınan dallar:** `main`, 140, 144, 148 ve 149'un iş dalları, bunların test dalları ve kod yamaları. Burada
-  açık PR'ları yok. Yarım kalan işler için eski depo gerekmez.
+  Belgelerdeki commit kimlikleri de oranındır. Bu depoda açılan PR'lar "CORE-3D #N" diye yazılır.
+- **Taşınan dallar:** `main`, 140, 144, 148 ve 149'un iş dalları, bunların test dalları ve kod yamaları.
+  Yarım kalan işler için eski depo gerekmez.
 - **Taşınmayanlar:** 158'in 18 Ekim yedeğinin kalanı ve bitmiş işlerin dalları; yalnız eski depoda.
 
 ## Durum
 26–27 Aralık'ta main'e 45 PR birleştirildi; 87, 145, 151 ve 157 de içerikleri girince kendiliğinden kapandı. Test sayıları o günkü main'e (eski depoda b577d7b) aittir; sonra yalnız belgeler ve bir belge testi değişti (184, 185).
-CORE-3D main'i eski main ile aynı dosyaları içerir.
+CORE-3D main'i eski main ile aynı dosyaları içerir; 28 Aralık'ta üstüne CORE-3D #2, #3 ve #4 birleştirildi
+(main 933c397, aşağıda).
 
 - **Linux:** GitHub'da 12.059 test geçti, hiçbiri düşmedi.
 - **Windows:** GitHub'da 11.957 test geçti, hiçbiri düşmedi.
@@ -31,15 +32,20 @@ G-code yalnız simülatörlerle denendi, hiçbir çıktı gerçek tezgâhta kesi
 - **Analiz:** tet10 eleman (122); ısı (118, 136); yükler (147); burkulma (141); yorulma (138); çözücü belleği ve eksik mesnet uyarısı (172).
 - **Diğer:** MES bağlantısı (135); proje dosyası sürümü (150); çevrim süresi (143); süre, maliyet ve teklif (139, 181); takım ömrü (137); hata mesajları (146); Windows kurulumu (166); "geri" kesim düzeltmesi (175); sürüm sabitleme ve numba (159, 153); test altyapısı (156, 168, 183).
 
+## CORE-3D'de birleştirilenler (28 Aralık 2026)
+- **CORE-3D #2:** Plan'dan Freze'ye aktarılan iş G54 ve G43.1 ile yazılıyor (eski sorun 1).
+- **CORE-3D #3:** SPEC 69 mekanizma dinamiği (eski 140).
+- **CORE-3D #4:** SPEC 71 tırlama kararlılık lobu (eski 149).
+
 ## Yarım kalan işler ve sıradaki adım
 Dalların hepsi bu depodadır. Kod yamaları `claude/yarim-is-yamalari` dalında; nasıl alınacağı o dalın `OKU.md` dosyasında.
 
 | Eski PR | Ne | İş dalı | Test dalı | Sıradaki adım |
 |---|---|---|---|---|
-| 140 | SPEC 69 mekanizma dinamiği | `claude/spec-69-yerel` (testler ve birkaç düzeltme içeride); ilk iskelet `claude/project-thread-fe0oon` | `claude/project-thread-71up4b` (34f698c: K7 testi) | K7 testini al, `spec-69-kod.patch`'i uygula. |
-| 144 | SPEC 65a serbest yüzey | `claude/project-thread-8dzgzc` (iskelet ve testler) | `claude/project-thread-qqxkwb` (9f20714: `test_bspline_yuzey.py` düzeltmesi) | Test düzeltmesini al, `spec-65a-kod.patch`'i uygula. |
-| 148 | SPEC 68c harmonik analiz | `claude/spec-45-modal-xigwto` (iskelet ve testler) | `claude/project-thread-p8ds2u` (4e34b29: `test_frf_cubuk.py` düzeltmesi) | Test düzeltmesini al, `spec-68c-kod.patch`'i uygula, sonra main'i merge et (FEM dosyaları değişti). |
-| 149 | SPEC 71 tırlama kararlılığı | `claude/spec-07-montaj-agaci-ejmdg5` (iskelet) | `claude/project-thread-6bgsys` (37560d8) | Testleri al, kodu yaz. |
+| 144 | SPEC 65a serbest yüzey | `claude/project-thread-8dzgzc` (iskelet ve testler) | `claude/project-thread-qqxkwb` (9f20714: `test_bspline_yuzey.py` düzeltmesi) | CORE-3D #5'te sürüyor. |
+| 148 | SPEC 68c harmonik analiz | `claude/spec-45-modal-xigwto` (iskelet ve testler) | `claude/project-thread-p8ds2u` (4e34b29: `test_frf_cubuk.py` düzeltmesi) | CORE-3D #6'da sürüyor. |
+
+140 (SPEC 69) CORE-3D #3, 149 (SPEC 71) CORE-3D #4 ile birleştirildi.
 
 Test commit'lerini cherry-pick ile alın; `Claude-Session` izi korunmalı (bağımsızlık kapısı). Yamaların bu dallara
 uygulandığı denendi, testler yamalarla yeniden koşulmadı.
@@ -48,7 +54,7 @@ uygulandığı denendi, testler yamalarla yeniden koşulmadı.
 Kullanıcının onayıyla 161 (yerini 169 aldı) ve 155 (yerini 163 aldı) kapatıldı. Dalları eski depoda duruyor.
 
 ## Bilinen sorunlar, önem sırasıyla
-1. **Plan'dan Freze'ye aktarılan işte takım boyu telafisi eksik.** Freze ekranından inen G-code'da G54 ve G43.1 bulunmuyor. Düzeltme 177'nin eklediği alanı (`IsTanimi.boy_ofsetleri`) kullanacak; 177 main'de, iş başlatılabilir. Düzelene kadar programı Plan ekranından indirin. Plan ayrıca yalnız örnek alüminyum takımlarını kullanıyor; kendi takım listeniz girilmeden tezgâhta kullanmayın.
+1. **Plan yalnız örnek alüminyum takımlarını kullanıyor.** Kendi takım listeniz girilmeden tezgâhta kullanmayın. (Plan'dan Freze'ye aktarılan işte eksik olan G54 ve G43.1 CORE-3D #2 ile düzeldi.)
 2. **Mesafeli kesim 1 mm fazla kaldırabiliyor.** Eskiz düzlemi gövdenin içindeyse oluyor (`geometry/extrude.py`, `extrude_cut`).
 3. **Freze ekranındaki süre iyimser.** İvme ve takım değişimi hesaba katılmıyor; `cam/sim/cevrim.py` hazır ama bağlı değil.
 4. **Proje dosyası yükseltmesinde yedek alınmıyor.** `tezgah/ekranlar/kabuk.py::_yukle`; ilk gerçek biçim değişikliğinden önce düzeltilmeli.

@@ -7,6 +7,7 @@ Heidenhain TNC 640 / 620 / 530 Klartext biçimleyicisi (SPEC 31).
 - `FMAX` yalnız o blokta geçerli; kesme `F`'si modaldır (FMAX'tan sonra tekrar yazılmaz).
 - Yay: `CC X Y` (her yayda) sonra `C X Y DR± R0 F`; helis `CP IPA±<derece, 4 ondalık> IZ±<dz> DR± R0 F`.
 - Takım `TOOL CALL n Z S<rpm>`; `M3` ilk hareket bloğunda, `M5` geri çekme bloğunda.
+- Soğutma (SPEC AT3): `M8` / `M7` `M3`'ün bloğunda ondan sonra; `M9` `M5` / `M30`'un bloğunda ondan önce.
 - İş sıfırı: `presets` eşlemesiyle `CYCL DEF 247 DATUM SETTING ~`, ardından numarasız devam
   satırı `  Q339=+<n>`; eşleme yoksa CamError.
 - Makine Z'si (`tool_change_z`): `L Z+<v> R0 FMAX M91`. Program sonu `L Z+<safe_z> R0 FMAX M30`.
@@ -24,6 +25,7 @@ from cam.post.blocks import (
     Arc,
     Block,
     Comment,
+    Coolant,
     End,
     Linear,
     MachineZ,
@@ -120,6 +122,7 @@ class _HeidenhainFormatter:
         self.preset: int | None = None  # yorumlardan sonra yazılacak ön ayar
         self.tool: int | None = None  # TOOL CALL bekleyen takım (devir Spindle'dan)
         self.m3 = False  # ilk hareket bloğuna M3
+        self.m8: str | None = None  # ilk hareket bloğuna (M3'ten sonra) soğutma kodu
         self.son_hareket: int | None = None  # M5 / M30 eklenecek son hareket satırı
 
     def c(self, v: float) -> str:
@@ -132,6 +135,9 @@ class _HeidenhainFormatter:
         if self.m3:
             words.append("M3")
             self.m3 = False
+        if self.m8 is not None:
+            words.append(self.m8)
+            self.m8 = None
         self.emit(words)
         self.son_hareket = len(self.lines) - 1
 
@@ -200,6 +206,11 @@ class _HeidenhainFormatter:
                 self.m3 = True
             else:
                 self.emit([f"TOOL CALL Z S{b.rpm}"])  # aynı takım, yeni devir (iş mili dönüyor)
+        elif isinstance(b, Coolant):
+            if b.kod is None:
+                self.m_ekle("M9")  # M5 / M30'dan önce, aynı blokta
+            else:
+                self.m8 = b.kod  # M3 ile aynı blokta, ondan sonra
         elif self.tool is not None:
             raise CamError("Heidenhain: takım değişiminden sonra devir yok")
         elif isinstance(b, MachineZ):

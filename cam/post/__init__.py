@@ -22,6 +22,7 @@ from cam.post.blocks import (
     Arc,
     Block,
     Comment,
+    Coolant,
     Cycle,
     CycleEnd,
     End,
@@ -32,6 +33,7 @@ from cam.post.blocks import (
     Start,
     ToolChange,
     ToolLength,
+    sogutma_kodu,
 )
 from cam.post.check import check_machine, check_safe_z, machine_extents
 from cam.post.format_heidenhain import HEIDENHAIN, format_heidenhain
@@ -52,6 +54,7 @@ __all__ = [
     "AxisLimits",
     "Block",
     "Comment",
+    "Coolant",
     "Cycle",
     "CycleEnd",
     "End",
@@ -120,16 +123,19 @@ def post(
     safe_z: float | None = None,
     stock_top: float | None = None,
     length_offsets: dict[int, float] | None = None,
+    coolant: str | None = None,
 ) -> str:
     """Denetim + plan + biçim. İş sıfırı kodu `setup.wcs.code` (yoksa G54); koordinat basamağı profilden.
 
     `length_offsets` (yalnız GRBL, SPEC 14): her takım değişiminden sonra `G43.1 Z<ΔL>`. GRBL'de takım boyu
     tablosu olmadığından, verilmezse bütün takımların ölçü boyu aynı olmalıdır.
+    `coolant` (SPEC AT3): "M8" sıvı, "M7" sis (GRBL'de yok), `None` → soğutma yazılmaz (çıktı bayt bayt aynı).
     Önce bütün denetimler: ihlalde CamError, metin üretilmez."""
     if machine.kind == "lathe":
         raise CamError(f"Tezgâh profili '{machine.name}' torna profili; post_lathe kullanın")
     if length_offsets is not None and machine.controller != "grbl":
         raise CamError(f"{machine.controller}: length_offsets (G43.1 takım boyu) yalnız GRBL'de geçerli")
+    coolant = sogutma_kodu(coolant, grbl=machine.controller == "grbl")
     check_machine(machine, ops, setup, program_no)
     if machine.controller == "grbl" and length_offsets is None:
         _ayni_boy(ops, machine)
@@ -143,6 +149,7 @@ def post(
         stock_top,
         tool_change_z=machine.tool_change_z,
         length_offsets=length_offsets,
+        coolant=coolant,
     )
     wcs = "G54" if setup is None else setup.wcs.code
     yorum = [Comment(f"POST {machine.name} {machine.controller.upper()}")]

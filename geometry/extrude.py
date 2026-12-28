@@ -117,19 +117,32 @@ def extrude_add(
     return sonuc
 
 
+def _ustte_malzeme(part: Part, regions: list[SketchRegion], plane: Plane) -> bool:
+    """Bölgelerin düzlemin üstündeki PAY kalınlığında parçayla kesişen hacmi var mı (> V_BOS)?"""
+    ust = Plane(plane.origin + PAY * plane.normal, plane.normal, plane.xdir)
+    serit = extrude(regions, ust, -PAY, name="ust_serit")
+    return part.common(serit, tol_v=V_BOS) is not None
+
+
 def extrude_cut(part: Part, regions: list[SketchRegion], plane: Plane, depth: float | None) -> Part:
     """Bölgeleri −normal yönünde `depth` kadar keser; None = boydan boya (+PAY üstten, köşegen + PAY).
-    Malzeme kaldırmıyorsa (ΔV ≤ 1e-9 mm³) GeometryError. Girdi değişmez; kesim delik kaydı üretmez."""
+
+    Mesafeli kesimde kesici tam olarak [düzlem, düzlem − depth·normal] arasıdır; eş-düzlem artığı
+    kalmasın diye üstten PAY taşması yalnız düzlemin üstünde (bölge içinde) malzeme yoksa eklenir
+    (SPEC AT9). Malzeme kaldırmıyorsa (ΔV ≤ 1e-9 mm³) GeometryError. Girdi değişmez; kesim delik
+    kaydı üretmez."""
     if depth is None:
         b0, b1 = part.bbox
         boy = float(np.linalg.norm(b1 - b0)) + PAY
+        tasma = PAY
     else:
         depth = _sonlu(depth, "Kesim derinliği")
         if depth < 0:
             raise GeometryError(f"Kesim derinliği pozitif olmalı ({depth})")
         boy = depth
-    ust = Plane(plane.origin + PAY * plane.normal, plane.normal, plane.xdir)
-    arac = extrude(regions, ust, -(boy + PAY), name="kesici")
+        tasma = 0.0 if _ustte_malzeme(part, regions, plane) else PAY
+    ust = Plane(plane.origin + tasma * plane.normal, plane.normal, plane.xdir)
+    arac = extrude(regions, ust, -(boy + tasma), name="kesici")
     try:
         sonuc = part.cut(arac)
     except GeometryError as e:

@@ -223,15 +223,12 @@ def test_K2_kilavuz_boydan_boya_stok_tabani():
     assert op.op.z == pytest.approx(0.0, abs=TOL)
 
 
-DERIN = pytest.mark.xfail(strict=True, reason="AT1 kodu: kılavuz ucu matkap ucundan derine iniyor")
-
-
 @pytest.mark.parametrize(
     ("uc_acisi", "stok", "alt_bosluk"),
     [
-        pytest.param(None, S3, 0.0, id="ucsuz-stok-3", marks=DERIN),
+        pytest.param(None, S3, 0.0, id="ucsuz-stok-3"),
         pytest.param(118.0, S3, 0.0, id="118-stok-3"),
-        pytest.param(None, STOK, 5.0, id="ucsuz-alt_bosluk-5", marks=DERIN),
+        pytest.param(None, STOK, 5.0, id="ucsuz-alt_bosluk-5"),
         pytest.param(118.0, STOK, 5.0, id="118-alt_bosluk-5"),
         pytest.param(None, STOK, 0.0, id="ucsuz-stok-0"),
     ],

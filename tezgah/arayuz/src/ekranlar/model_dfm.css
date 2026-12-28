@@ -1,0 +1,19 @@
+/* SPEC 61 K11 — Model ekranı: imal edilebilirlik bulguları. */
+.m-dfm { display: flex; flex-direction: column; gap: 6px; border-top: 1px solid var(--cizgi); padding-top: 10px; min-width: 0; }
+.m-dfm-bas { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 10px; }
+.m-dfm-bas h3 { margin: 0; font: 600 12px var(--govde); letter-spacing: .12em; text-transform: uppercase; color: var(--soluk); }
+.m-dfm-durum { font-size: 12.5px; font-weight: 600; }
+.m-dfm-liste { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.m-dfm-bulgu {
+  --renk: var(--camgobegi);
+  width: 100%; display: flex; flex-direction: column; gap: 2px; text-align: left; cursor: pointer; min-width: 0;
+  border: 1px solid var(--cizgi); background: var(--panel-2); border-radius: 6px; padding: 6px 9px;
+  font-size: 12.5px; line-height: 1.4; overflow-wrap: anywhere;
+}
+.m-dfm-bulgu.hata { --renk: var(--hata); }
+.m-dfm-bulgu.uyari { --renk: var(--uyari); }
+.m-dfm-bulgu b { color: var(--renk); font-size: 12px; }
+.m-dfm-bulgu .oneri { color: var(--soluk); }
+.m-dfm-bulgu:hover:not(:disabled), .m-dfm-bulgu[aria-pressed="true"] { border-color: var(--renk); }
+.m-dfm-bulgu:disabled { cursor: default; }
+.m-dfm-not { margin: 0; color: var(--soluk); font-size: 12px; }

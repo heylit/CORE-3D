@@ -92,6 +92,18 @@ def _split_all(pieces: list[Segment]) -> list[Segment]:
     return out
 
 
+def _boyunca_uzak(s: Segment, regions: list[Region], d: float) -> bool:
+    """Alt parça çeyrek noktalarında da sınırdan d uzakta mı?
+
+    Bölünmüş parça ya bütünüyle geçerli ya bütünüyle geçersizdir. İç yarıçapı KEEP_TOL kadar aşan d'de
+    (hilal, mercek bölge) karşılıklı ofset yayları kesişmez, bölünmez; yalnız en kalın yerdeki orta nokta
+    toleransla geçer ve kapanmayan zincir kalırdı. Pay LINK_TOL: parça uçları o kadar kayabilir.
+    """
+    return all(
+        min(distance_to_region(s.point(t), rg) for rg in regions) >= d - LINK_TOL for t in (0.25, 0.75)
+    )
+
+
 def _mid(s: Segment) -> np.ndarray:
     return s.point(0.5)
 
@@ -220,6 +232,8 @@ def offset_union(regions: list[Region], d: float) -> list[Region]:
         if min(distance_to_region(m, rg) for rg in regions) < abs(d) - KEEP_TOL:
             continue
         if any(rg.contains(m) for rg in regions) != (d > 0):
+            continue
+        if not _boyunca_uzak(s, regions, abs(d)):
             continue
         keep.append(s)
     loops = []

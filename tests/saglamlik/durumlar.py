@@ -14,7 +14,7 @@ Varsayımlar (SPEC'in açık bıraktığı yerler):
   (bugünkü `kısıt <i>` biçimi): iki çelişen kısıtın ikisi de (`kısıt 0`, `kısıt 1`) mesajda geçer.
 - Durum 10: üçgende üç kenar (30, 40, 50) + üç açı (60°) çelişir; mesajda en az bir açı kısıtı
   (`angle` türü ya da `açı`) geçer.
-- Durum 11 ve 11b'nin mesajı `cam/model.py`'de doğar (Karar 4): K2 ayrı arayüz PR'ına kadar xfail.
+- Durum 11 ve 11b'nin mesajı `cam/model.py`'de doğar (Karar 4): nesne ve biçim K2 testinde denetlenir.
 """
 
 from __future__ import annotations
@@ -418,13 +418,11 @@ BEKLIYOR: dict[str, frozenset[str]] = {}  # SPEC 54 kodu (e3a4b2c) hepsini düze
 
 
 def isaretler(d: Durum, test: str) -> list:
-    """Parametre işaretleri: occt, Karar 4 (yalnız biçim testleri) ve BEKLIYOR."""
+    """Parametre işaretleri: occt ve BEKLIYOR."""
     import pytest
 
     out = [pytest.mark.occt] if d.occt else []
-    if d.model_py and test in ("format", "suggestion"):
-        out.append(pytest.mark.xfail(strict=True, reason="model.py mesajı: arayüz PR'ı"))
-    elif d.kimlik in BEKLIYOR.get(test, frozenset()):
+    if d.kimlik in BEKLIYOR.get(test, frozenset()):
         out.append(
             pytest.mark.xfail(strict=True, reason="SPEC 54 Karar 1: bugünkü mesaj / sınıf; kod düzeltir")
         )

@@ -2,9 +2,10 @@
 Heidenhain Klartext okuyucusu (SPEC 31): program metni → Toolpath listesi.
 
 Kabul: BEGIN PGM, END PGM, TOOL CALL n Z S, L, CC, C, CP IPA IZ, FMAX, F, R0, DR±, M3 M5 M30 M91,
-CYCL DEF 247 … Q339, `; yorum`. Blok numaraları 0'dan ardışık (değilse CamError). FMAX bloğu modal
-F'yi değiştirmez. RL/RR, IX gibi artımsal koordinat, LP, CT, RND, CHF, diğer çevrimler, FN / Q
-parametreleri, END PGM'siz program → CamError. Mesajlarda 'satır <n>' (1 tabanlı satır sırası).
+`CYCL DEF 247 DATUM SETTING ~` ve numarasız devam satırı `Q339=+<n>`, `; yorum`. Blok numaraları 0'dan
+ardışık (değilse CamError). FMAX bloğu modal F'yi değiştirmez. RL/RR, IX gibi artımsal koordinat, LP, CT,
+RND, CHF, diğer çevrimler, FN / Q parametreleri, END PGM'siz program → CamError. Mesajlarda 'satır <n>'
+(1 tabanlı satır sırası).
 
 Yol bölme, yay denetimi ve modal F, ISO okuyucusunun (`cam.gcode.reader._Reader`) kurallarıyla:
 `TOOL CALL`'dan sonraki ilk `L ... FMAX` yolun başlangıcıdır; `M91` bloğundan sonra yeni `TOOL CALL`
@@ -26,7 +27,8 @@ _SAYI = r"[+-]?(?:\d+\.?\d*|\.\d+)"
 _EKSEN = re.compile(rf"([XYZ])({_SAYI})")
 _BEGIN = re.compile(r"BEGIN PGM (\S+) MM")
 _END = re.compile(r"END PGM (\S+) MM")
-_PRESET = re.compile(r"CYCL DEF 247 DATUM SETTING ~ Q339=\+?(\d+)")
+_PRESET = "CYCL DEF 247 DATUM SETTING ~"
+_DEVAM = re.compile(r"Q339=\+?(\d+)")  # _PRESET'in devam satırı
 _TOOL = re.compile(rf"TOOL CALL(?: (\d+))? Z S({_SAYI})")
 
 
@@ -41,8 +43,8 @@ class _HeidenhainReader(_Reader):
         if self.bitti:
             raise CamError("M30'dan sonra hareket bloğu olamaz")
         if s.startswith("CYCL DEF"):
-            if not _PRESET.fullmatch(s):
-                raise CamError(f"desteklenmeyen çevrim '{s}' (yalnız CYCL DEF 247 DATUM SETTING Q339)")
+            if s != _PRESET:
+                raise CamError(f"desteklenmeyen çevrim '{s}' (yalnız '{_PRESET}', Q339 devam satırında)")
             return
         if s.startswith("TOOL CALL"):
             self.tool_call(s)
@@ -191,19 +193,32 @@ class _HeidenhainReader(_Reader):
 
 
 def read_heidenhain(text: str, tools: dict[int, Tool], arc_tol: float = 0.005) -> list[Toolpath]:
-    rd = _HeidenhainReader(tools, arc_tol)
+    return yurut(_HeidenhainReader(tools, arc_tol), text)
+
+
+def yurut(rd: _HeidenhainReader, text: str) -> list[Toolpath]:
+    """Blok numaraları, BEGIN / END PGM ve yorumlar; bloklar `rd.blok`'a gider (SPEC 51 paylaşır)."""
     ad: str | None = None
     son = False
+    devam = False  # önceki satır '~' ile bitti: Q339 devam satırı bekleniyor
+    n_devam = 0  # numarasız devam satırı sayısı
     satirlar = text.splitlines()
     for n, raw in enumerate(satirlar, start=1):
         try:
             if not raw.strip():
                 continue
+            if devam:
+                if _DEVAM.fullmatch(raw.split(";", 1)[0].strip().upper()) is None:
+                    raise CamError(f"'~' sonrası numarasız 'Q339=+<n>' devam satırı bekleniyordu ('{raw}')")
+                devam = False
+                n_devam += 1
+                continue
             m = _NO.fullmatch(raw.strip())
             if m is None:
                 raise CamError(f"blok numarası yok ('{raw}')")
-            if int(m.group(1)) != n - 1:
-                raise CamError(f"blok numarası {n - 1} bekleniyordu, {m.group(1)} geldi (eksik blok)")
+            no = n - 1 - n_devam
+            if int(m.group(1)) != no:
+                raise CamError(f"blok numarası {no} bekleniyordu, {m.group(1)} geldi (eksik blok)")
             s = m.group(2).split(";", 1)[0].strip().upper()
             if son:
                 raise CamError("END PGM'den sonra blok olamaz")
@@ -222,6 +237,7 @@ def read_heidenhain(text: str, tools: dict[int, Tool], arc_tol: float = 0.005) -
                 son = True
                 continue
             rd.blok(s)
+            devam = s == _PRESET
         except CamError as err:
             raise CamError(f"satır {n}: {err}") from None
     if not son:

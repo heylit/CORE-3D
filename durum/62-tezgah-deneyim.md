@@ -3,23 +3,45 @@
 Dal: `claude/spec-15-goruntuleyici-d318ku` (oturumun verdiği dal adı) · Oturum: bulut (kod), testler ayrı oturumda
 
 ## Aşamalar
-- **Birinci aşama (bu PR):** komut paleti dilbilgisi (`tezgah/komut.py`), ISO 286 (`tezgah/tolerans.py`), sarma
-  (`tezgah/sarma.py`), ekran uçları `POST /cozumle` ve `GET /sarma/{is}/{k}` (`tezgah/ekranlar/komut.py`),
-  ön yüz `src/ekranlar/komut.ts` (Ctrl+K açılır katmanı, sekme değil) ve `src/sarma.ts`. Kriterler: K1–K4, K7, K8 (sarma kısmı),
-  K9 (cozumle ve sıra atma kısmı).
-- **İkinci aşama (ayrı PR):** canlı fark (`fark.py`, K5; 58 ve 72 bekliyor), artımlı hesap (`artimli.py`, K6, K8),
-  `POST /uygula` ve `POST /surukle` (SPEC 37 geri al, #70 bekliyor), `surukle.ts`, uçtan uca K10.
-- **Kabuk kancası:** `Ctrl+K` → `komut` ekranının açılır katmanı; A3 sahibi (Tezgah thread'i) ayrı küçük PR.
+- **Birinci aşama (#134, birleşti e9e455c):** komut paleti dilbilgisi, ISO 286, sarma, `POST /cozumle`,
+  `GET /sarma/{is}/{k}`, `komut.ts` (Ctrl+K katmanı), `sarma.ts`. K1–K4, K7, K8 (sarma), K9.
+- **İkinci aşama a (bu PR):** `fark.py` (K5; süre 72 birleşene kadar SPEC 05 `move_time` ile, maliyet yok),
+  `artimli.py` (K6, K8 artımlı kısmı), `POST /uygula`, `POST /surukle`, `surukle.ts`.
+- **İkinci aşama b (sonra):** 72 süresi ve 58 maliyeti farka bağlanır; uçtan uca K10 (kanca PR'ı ve fark
+  paneli gerekiyor).
+- **Kabuk kancası:** `Ctrl+K` → palet; Tezgah thread'inin ayrı PR'ı.
 
 ## Sıradaki adım
-Birinci aşama kodu ve testleri dalda; CI yeşilse birleşir. Sonra ikinci aşama (#70, 58, 72 bekliyor) ve
-Tezgah thread'inin Ctrl+K kanca PR'ı.
+İkinci aşama a kodu yazıldı: Model ekranında ölçü tutamakları, canlı katı ve fark paneli
+(`src/ekranlar/model_surukle.ts`). Bağımsız testler ayrı oturumdan (9740fd7, cherry-pick). Kalan: 72 süresi, 58 maliyeti, işlem
+renkleri sahnede, cep / pah / kanal
+komutlarının adımları, paletin `/uygula` ucuna bağlanması (`komut.ts` kabuğa bağlı değil; Ctrl+K kabuğun kendi paleti).
+Bilinen: `kabuk.e2e.spec.ts` içindeki 3 palet testi bu koddan önce de düşüyordu (PR 165 dalı).
+
+## İkinci aşama a arayüz notları
+- Plan ekranda `examples/takim_kutuphanesi.json` + `AlMg3`, stok = parça kutusu + 1 mm (XY ve üst, alt 0).
+  Not: SPEC 26 flanşında `plan_mill` stok payı 2 mm iken `CamError("Ofset halkası kapanmadı")` veriyor
+  (cam/offset, açık bölge); 0 ve 1 mm'de çalışıyor. Testler 1 mm payla kurulmalı.
+- `fark.plan_farki(eski, yeni, sure_eski, sure_yeni, maliyet=None)`: süreler `plan.ops` sırasıyla liste.
+  Anahtar `feature|kind` (+ "#k"). `fark_json` JSON biçimi.
+- `artimli.Onbellek(boyut=64)`: `insa`, `insa_ve_planla`, `istatistik()` = {adim_isabet, adim_kacirma,
+  plan_isabet, plan_kacirma}, `temizle()`. `olcu_degistir(model, adim, olcu, deger)` saf yardımcı.
+- `/surukle` önizlemedir; bırakınca ön yüz `/api/ekran/model/` PUT eder. `/uygula` modeli değiştirir, SPEC 37
+  ara katmanı geri al kaydını tutar.
+- Bulgu (SPEC 26, bu PR'da düzeltilmedi): `modelleme.ekstruzyon` kes + "geri" düzlem normalini çevirirken xdir'i sabit
+  tuttuğu için bakışık olmayan bölge y'de aynalanıp yanlış yerden kesiliyor.
+- Karar 5 (parametreye bağlı ölçü) `tezgah/tutamak.py`'dedir: `tutamaklar(model, k)` ve `surukle(...)`. SPEC metnindeki
+  uçlara iki ek: `GET /tutamaklar` ve `POST /surukle/ag` (canlı katı); `/surukle` yanıtı `model`, `degisen`,
+  `plan_hata` da taşır. SPEC metni değişmedi.
+- Ekran sözleşmesi (düğme işaretleri, kanca, tuşlar) `surukle.ts` başındadır.
+- `surukle.ts`: `geciktir(f, ms=150, zamanlayici)` → {cagir, hemen, iptal, bekliyor}; `SiraSayaci`.
 
 ## Test durumu
 | Tarih | Geçen | Kalan | Not |
 |---|---|---|---|
 | 2026-10-18 | — | — | İskelet: metin + arayüz (NotImplementedError) |
 | 2026-10-18 | 104 py + 10 vitest | 0 | Birinci aşama kodu; testler 21a2461 (ayrı oturum, cherry-pick 41f2cb2) |
+| 2026-12-26 | 148 py + 30 vitest + 13 Playwright | 0 | Aşama 2a kodu; testler ayrı oturumda (9740fd7) |
 
 ## Arayüz notları (iskeletin sabitledikleri, testler bunlara dayanır)
 - `cozumle` yerleşimsiz adım verir (K1); yerleşim ayrı `yerlestir(adim, secim, model) -> list[dict]` ile

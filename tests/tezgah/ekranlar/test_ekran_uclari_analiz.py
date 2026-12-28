@@ -9,6 +9,7 @@ ayrı dosyadır.) Uçlar A3 kabuğuyla (`tezgah.sunucu.uygulama`) test edilir; b
 
 from __future__ import annotations
 
+import dataclasses
 import sys
 
 import numpy as np
@@ -225,6 +226,66 @@ def test_yeniden_ag(istemci):
     assert J["ag"]["h"] == h and J["cozum"] is None
     assert [s["kimlik"] for s in J["secimler"]] == [s["kimlik"] for s in J0["secimler"]]
     assert [s["alan"] for s in J["secimler"]] == pytest.approx([s["alan"] for s in J0["secimler"]], rel=1e-9)
+
+
+def _ag_ikilisi(istemci, ad: str) -> dict:
+    r = istemci.get(f"{A}/{ad}/ag")
+    assert r.status_code == 200
+    return ak.ag_coz(r.content)
+
+
+@pytest.mark.occt
+def test_ag_order(istemci):
+    """`POST /ag {h, order}`: 1 → tet4, 2 → tet10; yanıt order'ı verir, eski derecenin ağı dönmez."""
+    J0 = istemci.get(f"{A}/konsol_kiris").json()
+    h = J0["ag"]["h"]
+    assert J0["ag"]["order"] == 2  # örnekler tet10 ile açılır
+    t = o.ornek("konsol_kiris")
+    sehim = {}
+    for order in (1, 2, 1):  # üçüncüde önbellekteki tet4 ağı geri gelir
+        assert istemci.post(f"{A}/konsol_kiris/coz").json()["cozum"] is not None
+        r = istemci.post(f"{A}/konsol_kiris/ag", json={"h": h, "order": order})
+        assert r.status_code == 200
+        J = r.json()
+        assert (J["ag"]["h"], J["ag"]["order"]) == (h, order)
+        assert J["cozum"] is None  # ağ değişti: eski çözüm düşer
+        assert istemci.get(f"{A}/konsol_kiris/alan").status_code == 404
+        assert istemci.get(f"{A}/konsol_kiris").json() == J
+
+        # beklenen ağ doğrudan SPEC 12 / 67a'dan
+        m, ids, X, tris = o.ag_modeli(dataclasses.replace(t, h=h, order=order))
+        assert (J["ag"]["dugum"], J["ag"]["eleman"]) == (len(m.nodes), len(m.elements))
+        ag = _ag_ikilisi(istemci, "konsol_kiris")
+        assert np.array_equal(ag["kimlik"], ids) and np.array_equal(ag["dugum"], X.astype(np.float32))
+        assert o.ucgen_kumesi(ids[ag["ucgen"].astype(int)]) == o.ucgen_kumesi(tris)
+        inp = istemci.get(f"{A}/konsol_kiris/inp").text
+        assert ("C3D10" in inp) == (order == 2)
+
+        C = istemci.post(f"{A}/konsol_kiris/coz").json()
+        assert len(ak.alan_coz(istemci.get(f"{A}/konsol_kiris/alan").content)["u"]) == len(m.nodes)
+        sehim.setdefault(order, C["cozum"]["u_max"])
+        assert C["cozum"]["u_max"] == sehim[order]
+    assert sehim[1] < sehim[2]  # tet4 eğilmede kilitlenir: aynı ağ boyunda daha rijit
+
+
+@pytest.mark.occt
+def test_ag_order_verilmezse_korunur(istemci):
+    h = istemci.get(f"{A}/konsol_kiris").json()["ag"]["h"]
+    assert istemci.post(f"{A}/konsol_kiris/ag", json={"h": h, "order": 1}).status_code == 200
+    J = istemci.post(f"{A}/konsol_kiris/ag", json={"h": h * 1.5}).json()
+    assert (J["ag"]["h"], J["ag"]["order"]) == (h * 1.5, 1)
+
+
+@pytest.mark.occt
+@pytest.mark.parametrize("order", [0, 3, -1, 1.5, "iki"])
+def test_ag_order_hatali(istemci, order):
+    """Geçersiz derece: 422; metin verilen değeri ve 1 / 2'yi söyler; h dahil hiçbir şey değişmez."""
+    once = istemci.get(f"{A}/konsol_kiris").json()
+    r = istemci.post(f"{A}/konsol_kiris/ag", json={"h": once["ag"]["h"] * 1.5, "order": order})
+    assert r.status_code == 422
+    metin = str(r.json()["detail"])
+    assert str(order) in metin and "1" in metin and "2" in metin, metin
+    assert istemci.get(f"{A}/konsol_kiris").json() == once
 
 
 @pytest.mark.occt

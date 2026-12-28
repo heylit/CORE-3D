@@ -51,6 +51,7 @@ from tests.cam.ref2d import (
     moves_of,
     sample_xy,
 )
+from tests.cam.yarim_yay import yarim_yol
 
 # A0 arayüzü (cam/model.py: EntryKind, EntryMode, Tool.ramp_angle_max) henüz birleşmediyse: aynı sözleşmeyle
 # yer tutucular tanımlanır ve A0'a bağlı testler (@a0) gövdeleri çalışmadan NotImplementedError ile düşer.
@@ -1260,7 +1261,7 @@ def as_written(tp: Toolpath, safe_z: float) -> Toolpath:
 @a0
 def test_helix_pocket_gcode_roundtrip():
     """K13: helisli cep SPEC 04 write ile yazılıp read ile okununca hareketler decimals toleransında aynı;
-    tam daire helisler G2/G3 + Z (+ I/J) satırı olarak yazılır ve tam daire helis olarak geri okunur."""
+    tam daire helisler GRBL'de iki yarım yay (G2/G3 + X Y + Z + I/J) yazılır ve öyle geri okunur."""
     tp, cut, *_ = k9_path("dikdortgen", EntryKind.HELIX, 0.5)
     tp.validate()
     safe_z = cut.z_safe
@@ -1269,7 +1270,7 @@ def test_helix_pocket_gcode_roundtrip():
     assert len(got) == 1
     g = got[0]
     g.validate()
-    exp = as_written(tp, safe_z)
+    exp = yarim_yol(as_written(tp, safe_z))  # GRBL: tam daire iki yarım yay
     assert len(g.moves) == len(exp.moves)
     for i, (a, b) in enumerate(zip(g.moves, exp.moves, strict=True)):
         assert a.type is b.type, i
@@ -1287,6 +1288,6 @@ def test_helix_pocket_gcode_roundtrip():
         )
 
     assert full_helices(tp) > 0
-    assert full_helices(g) == full_helices(tp)
+    assert full_helices(g) == 0
     arc_z_lines = [ln for ln in text.splitlines() if "Z" in ln and ("I" in ln or "J" in ln)]
-    assert len(arc_z_lines) >= full_helices(tp)
+    assert len(arc_z_lines) >= 2 * full_helices(tp)

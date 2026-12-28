@@ -7,15 +7,32 @@ Heidenhain TNC 640 / 620 / 530 Klartext biçimleyicisi (SPEC 31).
 - `FMAX` yalnız o blokta geçerli; kesme `F`'si modaldır (FMAX'tan sonra tekrar yazılmaz).
 - Yay: `CC X Y` (her yayda) sonra `C X Y DR± R0 F`; helis `CP IPA±<derece, 4 ondalık> IZ±<dz> DR± R0 F`.
 - Takım `TOOL CALL n Z S<rpm>`; `M3` ilk hareket bloğunda, `M5` geri çekme bloğunda.
+- Soğutma (SPEC AT3): `M8` / `M7` `M3`'ün bloğunda ondan sonra; `M9` `M5` / `M30`'un bloğunda ondan önce.
 - İş sıfırı: `presets` eşlemesiyle `CYCL DEF 247 DATUM SETTING ~`, ardından numarasız devam
   satırı `  Q339=+<n>`; eşleme yoksa CamError.
 - Makine Z'si (`tool_change_z`): `L Z+<v> R0 FMAX M91`. Program sonu `L Z+<safe_z> R0 FMAX M30`.
-Delik op'ları kanonik açılımla. Kaynak: HEIDENHAIN TNC 640 Klartext User's Manual (ID 892903).
+Delik op'ları `HEIDENHAIN`'de kanonik açılımla. Kaynak: HEIDENHAIN TNC 640 Klartext User's Manual (ID 892903).
+
+Çevrimli lehçe (SPEC AT5, `HEIDENHAIN_CEVRIM`, `post(..., cycles=True)`):
+G81 / G82 → `CYCL DEF 200 DRILLING`, G83 → `CYCL DEF 203 UNIVERSAL DRILLING`,
+G84 → `CYCL DEF 207 RIGID TAPPING`; Q satırları numarasız devam satırı (`~`), her delik
+`L X.. Y.. R0 FMAX M99`. Q sırası ve anlamı HEIDENHAIN TNC 640 "Cycle Programming" kılavuzunun
+(ID 892905-20, bölüm 3.3, 3.6, 4) örnek bloklarıyla aynı:
+- 200: Q200 güvenlik mesafesi, Q201 derinlik, Q206 dalma F, Q202 dalma derinliği, Q210 üstte bekleme,
+  Q203 yüzey koordinatı, Q204 2. güvenlik mesafesi, Q211 dipte bekleme, Q395 derinlik referansı.
+- 203: Q200 Q201 Q206 Q202 Q210 Q203 Q204, Q212 azalma, Q213 talaş kırma sayısı, Q205 en küçük dalma,
+  Q211, Q208 geri çekme F (99999 = FMAX), Q256 talaş kırma geri çekmesi, Q395.
+- 207: Q200 Q201, Q239 hatve (F = S · |Q239| denetimin hesabı), Q203 Q204.
+Eşleme: Q203 = R (yüzey R düzlemi sayılır; plan malzeme üstünü bilmez), Q200 = 0, Q201 = dip − R,
+G98 → Q204 = başlangıç Z − R, G99 → Q204 = 0 (çevrim Q203 + max(Q200, Q204)'e döner). Böylece dalmalar
+ISO G83 gibi R'den Q202 adımla ölçülür. Çevrim Q206'yı modal F yapmadığından çevrimden sonraki ilk kesme
+F'yi yeniden yazar.
 """
 
 from __future__ import annotations
 
 import math
+from dataclasses import replace
 
 from cam.gcode.dialect import Dialect
 from cam.gcode.modal import fmt, snap
@@ -24,6 +41,9 @@ from cam.post.blocks import (
     Arc,
     Block,
     Comment,
+    Coolant,
+    Cycle,
+    CycleEnd,
     End,
     Linear,
     MachineZ,
@@ -33,7 +53,7 @@ from cam.post.blocks import (
     ToolChange,
 )
 
-__all__ = ["HEIDENHAIN", "format_heidenhain"]
+__all__ = ["HEIDENHAIN", "HEIDENHAIN_CEVRIM", "format_heidenhain"]
 
 HEIDENHAIN = Dialect(
     name="Heidenhain",
@@ -47,6 +67,36 @@ HEIDENHAIN = Dialect(
     canned_cycles=False,
     peck_clearance=0.5,
 )
+
+# SPEC AT5: çevrimli lehçe (G84 doğrudan rijit: denetim F'yi S · Q239'dan hesaplar, M29 yok)
+HEIDENHAIN_CEVRIM = replace(HEIDENHAIN, canned_cycles=True, rigid_tap="g84")
+
+# (no, ad, Q satırları sırası ve yorumları): kılavuz 892905-20 örnek blokları
+CEVRIM_ADI = {200: "DRILLING", 203: "UNIVERSAL DRILLING", 207: "RIGID TAPPING"}
+Q_YORUM = {
+    200: "SET-UP CLEARANCE",
+    201: "DEPTH",
+    202: "PLUNGING DEPTH",
+    203: "SURFACE COORDINATE",
+    204: "2ND SET-UP CLEARANCE",
+    205: "MIN. PLUNGING DEPTH",
+    206: "FEED RATE FOR PLNGNG",
+    208: "RETRACTION FEED RATE",
+    210: "DWELL TIME AT TOP",
+    211: "DWELL TIME AT DEPTH",
+    212: "DECREMENT",
+    213: "NR OF BREAKS",
+    239: "PITCH",
+    256: "DIST. FOR CHIP BRKNG",
+    395: "DEPTH REFERENCE",
+}
+Q_SIRA = {
+    200: (200, 201, 206, 202, 210, 203, 204, 211, 395),
+    203: (200, 201, 206, 202, 210, 203, 204, 212, 213, 205, 211, 208, 256, 395),
+    207: (200, 201, 239, 203, 204),
+}
+FMAX_F = 99999.0  # Q208 = 99999 → FMAX ile geri çekme
+HATVE_DECIMALS = 4
 
 IPA_DECIMALS = 4  # helis açısı ondalığı (derece)
 CC_DECIMALS = 4  # helis (CP) merkezi ondalığı: TNC giriş çözünürlüğü 0.1 µm (doğrulanmalı)
@@ -120,7 +170,11 @@ class _HeidenhainFormatter:
         self.preset: int | None = None  # yorumlardan sonra yazılacak ön ayar
         self.tool: int | None = None  # TOOL CALL bekleyen takım (devir Spindle'dan)
         self.m3 = False  # ilk hareket bloğuna M3
+        self.m8: str | None = None  # ilk hareket bloğuna (M3'ten sonra) soğutma kodu
         self.son_hareket: int | None = None  # M5 / M30 eklenecek son hareket satırı
+        self.rpm: int | None = None  # son devir (G84 hatvesi F / S)
+        self.f_yaz: float | None = None  # çevrimden sonra modal sanılan F: ilk kesmede yeniden yazılır
+        self.z_ret: float | None = None  # açık çevrimin dönüş düzlemi
 
     def c(self, v: float) -> str:
         return sayi(v, self.d.decimals)
@@ -132,12 +186,18 @@ class _HeidenhainFormatter:
         if self.m3:
             words.append("M3")
             self.m3 = False
+        if self.m8 is not None:
+            words.append(self.m8)
+            self.m8 = None
         self.emit(words)
         self.son_hareket = len(self.lines) - 1
 
     def m_ekle(self, m: str) -> None:
         if self.son_hareket is None:
             raise CamError(f"Heidenhain: {m} eklenecek hareket bloğu yok")
+        if "M99" in self.lines[self.son_hareket]:
+            # M99 bloğu çevrimi çağırır: M5 / M9 / M30 çevrimden sonra, dönüş düzleminde ayrı blokta
+            self.hareket(["L", f"Z{self.c(self.pos[2])}", "R0", "FMAX"])
         self.lines[self.son_hareket].append(m)
 
     def axes(self, b) -> list[str]:
@@ -171,7 +231,48 @@ class _HeidenhainFormatter:
         return [self.pos[i] if getattr(b, a) is None else getattr(b, a) for i, a in enumerate("xyz")]
 
     def feed(self, F: float | None) -> list[str]:
+        if F is None:
+            F = self.f_yaz  # plan çevrimin F'sini modal sayar; Klartext saymaz
+        self.f_yaz = None
         return [] if F is None else [f"F{fmt(F, self.d.feed_decimals).rstrip('.')}"]
+
+    def cevrim(self, b: Cycle) -> None:
+        """SPEC AT5: ilk delikte `CYCL DEF`, her delikte `L X Y R0 FMAX M99`."""
+        if b.first:
+            self.cevrim_tanimi(b)
+        if self.pos is None:
+            raise CamError("Heidenhain: çevrim konumu bilinmiyor")
+        self.dogru(Rapid(b.x, b.y, None), ["FMAX", "M99"])
+        self.pos[2] = self.gercek[2] = self.z_ret
+
+    def cevrim_tanimi(self, b: Cycle) -> None:
+        if self.pos is None or b.z is None or b.r is None or b.F is None:
+            raise CamError("Heidenhain: çevrim başında konum, Z, R veya F yok")
+        no = {"G81": 200, "G82": 200, "G83": 203, "G84": 207}.get(b.kind)
+        if no is None:
+            raise CamError(f"Heidenhain: {b.kind} çevrimi yazılamaz")
+        if b.retract not in ("G98", "G99"):
+            raise CamError(f"Heidenhain: dönüş {b.retract!r} bilinmiyor")
+        z0 = self.pos[2]
+        q204 = z0 - b.r if b.retract == "G98" else 0.0
+        q = {200: 0.0, 201: b.z - b.r, 203: b.r, 204: q204, 206: b.F, 210: 0.0, 211: b.p or 0.0, 395: 0.0}
+        q[202] = -q[201] if no == 200 else b.q
+        if no == 203:
+            if b.q is None:
+                raise CamError("Heidenhain: G83 dalma derinliği (Q) yok")
+            q.update({211: 0.0, 212: 0.0, 213: 0.0, 205: 0.0, 208: FMAX_F, 256: 0.2})
+        if no == 207:
+            if not self.rpm:
+                raise CamError("Heidenhain: kılavuz çevriminde devir bilinmiyor")
+            q[239] = round(b.F / self.rpm, 9)  # F = S · P tam yazılır (SPEC 04b tap_feed)
+        self.z_ret = b.r + max(q[200], q[204])
+        self.f_yaz = b.F
+        satir = [f"CYCL DEF {no} {CEVRIM_ADI[no]}"]
+        for n in Q_SIRA[no]:
+            dec = self.d.feed_decimals if n in (206, 208) else self.d.decimals
+            dec = HATVE_DECIMALS if n == 239 else dec
+            satir.append(f"  Q{n}={sayi(q[n], dec)} ;{Q_YORUM[n]}")
+        self.emit([" ~\n".join(satir)])
 
     def block(self, b: Block) -> None:
         if isinstance(b, Start):
@@ -195,11 +296,18 @@ class _HeidenhainFormatter:
             if b.rpm is None:
                 self.m_ekle("M5")  # geri çekme bloğu
             elif self.tool is not None:
+                self.rpm = b.rpm
                 self.emit([f"TOOL CALL {self.tool} Z S{b.rpm}"])
                 self.tool = None
                 self.m3 = True
             else:
+                self.rpm = b.rpm
                 self.emit([f"TOOL CALL Z S{b.rpm}"])  # aynı takım, yeni devir (iş mili dönüyor)
+        elif isinstance(b, Coolant):
+            if b.kod is None:
+                self.m_ekle("M9")  # M5 / M30'dan önce, aynı blokta
+            else:
+                self.m8 = b.kod  # M3 ile aynı blokta, ondan sonra
         elif self.tool is not None:
             raise CamError("Heidenhain: takım değişiminden sonra devir yok")
         elif isinstance(b, MachineZ):
@@ -211,6 +319,10 @@ class _HeidenhainFormatter:
             self.dogru(b, self.feed(b.F))
         elif isinstance(b, Arc):
             self.yay(b)
+        elif isinstance(b, Cycle) and self.d.canned_cycles:
+            self.cevrim(b)
+        elif isinstance(b, CycleEnd) and self.d.canned_cycles:
+            self.z_ret = None  # Klartext'te kapanış satırı yok: çevrim yalnız M99 ile çağrılır
         elif isinstance(b, End):
             self.m_ekle("M30")
             self.emit([f"END PGM {self.ad} MM"])

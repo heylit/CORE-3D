@@ -371,11 +371,7 @@ def test_delikler():
     assert [(o.kind, o.tool_id) for o in _delikler(p)] == [("delik", 12)]
     assert kodlar(p) == [("holes[0]", "havsa_takimi_yok")]
 
-    # M8 dişli → Ø6.8 delik + kilavuz_cevrimi_yok
-    m8 = delik(30, 30, 6.8, 15, False, thread="M8", thread_d=8.0, pitch=1.25, thread_depth=12.0)
-    p = plan(ozellik(holes=[m8]), lib=lib)
-    assert [(o.kind, o.tool_id) for o in _delikler(p)] == [("delik", 13)]
-    assert kodlar(p) == [("holes[0]", "kilavuz_cevrimi_yok")]
+    # M8 dişli: SPEC AT1 ile kilavuz_takimi_yok → tests/cam/test_plan_kilavuz_havsa.py (K4)
 
     # eğimli → ustten_erisilemez
     s, c = math.sin(math.radians(30)), math.cos(math.radians(30))

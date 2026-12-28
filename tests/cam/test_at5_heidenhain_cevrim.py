@@ -43,8 +43,6 @@ from tests.cam.cevrimler_ortak import kilavuz, ornek_a, ornek_b, punta
 from tests.cam.post31_ortak import DELIKLER, HEI_M, KURULUM, TOL, altin, drill, satirlar
 from tests.cam.post_ortak import altin_yol, takim, tutucu
 
-XFAIL = pytest.mark.xfail(strict=True, reason="SPEC AT5: Heidenhain çevrimleri henüz uygulanmadı")
-
 G0, G1 = MoveType.RAPID, MoveType.LINEAR
 _Q = re.compile(r"Q(\d+)\s*=\s*([+-]?(?:\d+\.?\d*|\.\d+))")
 _NO = re.compile(r"^\d+ ")
@@ -207,7 +205,6 @@ def test_K1_bugunku_cikti_korunuyor(ad):
     assert ozet(out) == OZET[ad]
 
 
-@XFAIL
 @pytest.mark.parametrize("ad", list(OZET))
 def test_K1_cycles_false_bayt_bayt_ayni(ad):
     out = post(k1_ops(ad), altin(HEI_M), KURULUM, safe_z=5.0, cycles=False)
@@ -227,7 +224,6 @@ def test_K1_cevrimsiz_G82_bugun_reddediliyor():
         post([punta_op()], altin(HEI_M), KURULUM, safe_z=5.0)
 
 
-@XFAIL
 def test_K1_cycles_false_G82_ve_kilavuz_bugunku_gibi():
     """cycles=False bugünkü davranış: G82 ve G84 CamError; aynı op'lar çevrimle yazılır."""
     with pytest.raises(CamError):
@@ -235,7 +231,6 @@ def test_K1_cycles_false_G82_ve_kilavuz_bugunku_gibi():
     assert "CYCL DEF 200" in cikti([punta_op()])
 
 
-@XFAIL
 def test_K1_cycles_false_kilavuz_reddediliyor():
     with pytest.raises(CamError):
         post([kilavuz_op()], altin(HEI_M), KURULUM, safe_z=5.0, cycles=False)
@@ -245,7 +240,6 @@ def test_K1_cycles_false_kilavuz_reddediliyor():
 # ---------------------------------------------------------------- K2: CYCL DEF 200
 
 
-@XFAIL
 @pytest.mark.parametrize("retract", ["G98", "G99"])
 def test_K2_dort_delik_tek_cevrim_dort_M99(retract):
     op = dort_delik("G81", retract)
@@ -265,7 +259,6 @@ def test_K2_dort_delik_tek_cevrim_dort_M99(retract):
     assert i200 < i99, "CYCL DEF, ilk M99'dan önce"
 
 
-@XFAIL
 @pytest.mark.parametrize("retract", ["G98", "G99"])
 def test_K2_cevrim_200_q_degerleri(retract):
     op = dort_delik("G81", retract)
@@ -279,7 +272,6 @@ def test_K2_cevrim_200_q_degerleri(retract):
     assert q.get(395, 0) == 0  # derinlik takım ucuna göre
 
 
-@XFAIL
 def test_K2_delme_satiri_yok():
     """Çevrimli çıktıda R düzleminin altına inen L satırı yok (delme çevrimde)."""
     op = dort_delik("G81", "G98")
@@ -289,7 +281,6 @@ def test_K2_delme_satiri_yok():
             assert float(m.group(1)) >= op.r - TOL, s
 
 
-@XFAIL
 @pytest.mark.parametrize("retract", ["G98", "G99"])
 def test_K2_G82_bekleme_Q211(retract):
     op = punta_op(retract)
@@ -301,7 +292,6 @@ def test_K2_G82_bekleme_Q211(retract):
     assert len(m99_satirlari(out)) == len(op.holes)
 
 
-@XFAIL
 @pytest.mark.parametrize("retract", ["G98", "G99"])
 def test_K2_okuyucu_200_acilimi(retract):
     op = dort_delik("G81", retract)
@@ -344,7 +334,6 @@ def tek_takim():
     return replace(drill("G83", "G98"), holes=[(10.0, 10.0)])
 
 
-@XFAIL
 def test_K3_elle_yazilmis_203_dort_dalma():
     """Kılavuz tanımıyla: dalmalar yüzeyden Q202 adımla, son dalma tam Q203 + Q201."""
     tp = oku(PGM_203, tek_takim())
@@ -357,7 +346,6 @@ def test_K3_elle_yazilmis_203_dort_dalma():
     xy_hareketleri_donus_duzleminde(tp, 50.0)  # dönüş: Q203 + Q204 = 50
 
 
-@XFAIL
 def test_K3_yazici_203_q_degerleri():
     op = g83_20_6()
     out = cikti([op])
@@ -371,7 +359,6 @@ def test_K3_yazici_203_q_degerleri():
     assert len(m99_satirlari(out)) == len(op.holes)
 
 
-@XFAIL
 def test_K3_yazici_okuyucu_dort_dalma():
     op = g83_20_6()
     out = cikti([op])
@@ -390,7 +377,6 @@ def test_K3_yazici_okuyucu_dort_dalma():
 # ---------------------------------------------------------------- K4: gidiş-dönüş
 
 
-@XFAIL
 @pytest.mark.parametrize("kind,retract", DELIKLER)
 def test_K4_cevrimli_cevrimsiz_ayni_dipler(kind, retract):
     op = drill(kind, retract)
@@ -401,7 +387,6 @@ def test_K4_cevrimli_cevrimsiz_ayni_dipler(kind, retract):
     assert abs(a.moves[-1].end[2] - b.moves[-1].end[2]) <= TOL
 
 
-@XFAIL
 @pytest.mark.parametrize("retract", ["G98", "G99"])
 def test_K4_G82_gidis_donus(retract):
     """Çevrimsiz G82 bugün yazılamadığından referans kanonik açılımdır (SPEC 04b)."""
@@ -411,7 +396,6 @@ def test_K4_G82_gidis_donus(retract):
     xy_hareketleri_donus_duzleminde(a, donus_z(op))
 
 
-@XFAIL
 @pytest.mark.parametrize("retract", ["G98", "G99"])
 def test_K4_karisik_program(retract):
     """Freze yolu + iki çevrim: çevrimler birbirine karışmaz, her op kendi yolunu verir."""
@@ -432,7 +416,6 @@ def test_K4_karisik_program(retract):
 # ---------------------------------------------------------------- K5: CYCL DEF 207
 
 
-@XFAIL
 @pytest.mark.parametrize("retract", ["G98", "G99"])
 def test_K5_207_hatve_ve_degismezler(retract):
     op = kilavuz_op(retract, holes=[(10.0, 10.0), (30.0, 10.0)])
@@ -444,7 +427,6 @@ def test_K5_207_hatve_ve_degismezler(retract):
     assert len(m99_satirlari(out)) == 2
 
 
-@XFAIL
 @pytest.mark.parametrize("retract", ["G98", "G99"])
 def test_K5_207_okuyucu_acilimi(retract):
     """SPEC 04b G84 açılımı: dibe G1, R'ye G1 (aynı F = S · P = 625), sonra dönüş düzlemi."""
@@ -460,7 +442,6 @@ def test_K5_207_okuyucu_acilimi(retract):
     xy_hareketleri_donus_duzleminde(tp, donus_z(op))
 
 
-@XFAIL
 def test_K5_207_gidis_donus_kanonik():
     op = kilavuz_op("G98")
     tp = oku(cikti([op]), op)
@@ -487,7 +468,6 @@ BOZUK = {
 }
 
 
-@XFAIL
 @pytest.mark.parametrize("ad", list(BOZUK))
 def test_okuyucu_desteklenmeyen_cevrim_CamError(ad):
     """Geçerli program okunur (bugün okunmuyor); tek farkı olan bozuk sürümü 'satır <n>' ile CamError."""

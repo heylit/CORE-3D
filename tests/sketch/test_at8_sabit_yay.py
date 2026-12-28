@@ -5,9 +5,8 @@ genel arayüzünden (solve, dof, SolveResult, SketchError) yazıldı. Beklenen d
 merkez c = (0, 0), a = (10, 0) → |ca| = 10; b = (0, 10) → |cb| = 10 (tutarlı); b = (0, 11) → |cb| = 11,
 artık | |cb| − |ca| | = 1,0 mm.
 
-Bugünkü durumda (CORE-3D main 933c397) K1 `IndexError` ile düşüyor; K2 hata veriyor ama metin yayı
-adlandırmıyor. Bunlar `xfail(strict=True)` ile işaretli; kod düzelince kodlayıcı değil test oturumu işareti
-kaldırır. K3 ve K4 bugün geçen korumalardır.
+main 933c397'de K1 `IndexError` ile düşüyordu, K2 metni yayı adlandırmıyordu; bu testler kod düzeltmesi
+(bbd0c31) yeşil olunca test oturumunca xfail'den çıkarıldı.
 """
 
 from __future__ import annotations
@@ -23,11 +22,6 @@ from sketch.solver import SolveResult, dof, solve
 CT = ConstraintType
 TOL_X = 1e-12  # mm; sabit noktalar hiç oynamamalı
 TOL_ARTIK = 1e-9  # mm; SPEC K2 ±1e-9
-
-K1_XFAIL = pytest.mark.xfail(
-    strict=True, raises=IndexError, reason="SPEC AT8 K1: bilinmeyensiz eskizde SVD boş dizide IndexError"
-)
-K2_XFAIL = pytest.mark.xfail(strict=True, reason="SPEC AT8 K2: hata metni tutmayan yayı adlandırmıyor")
 
 
 # --- Yardımcılar --------------------------------------------------------------------------------------
@@ -63,7 +57,6 @@ def noktalar_degismedi(res: SolveResult, s: Sketch) -> None:
 # --- K1: tutarlı sabit yay → başarılı, DOF = 0, noktalar değişmez ------------------------------------
 
 
-@K1_XFAIL
 def test_k1_sabit_yay_cozulur():
     s = sabit_yay()
     res = solve(s)
@@ -73,7 +66,6 @@ def test_k1_sabit_yay_cozulur():
     noktalar_degismedi(res, s)
 
 
-@K1_XFAIL
 def test_k1_girdi_eskiz_degismez():
     s = sabit_yay()
     once = konumlar(s)
@@ -81,7 +73,6 @@ def test_k1_girdi_eskiz_degismez():
     assert konumlar(s) == once
 
 
-@K1_XFAIL
 def test_k1_sabit_yay_ve_sabit_cizgi():
     """Kapsam 2: bilinmeyen yok, birden çok öğe; yay koşulu tutuyor → başarılı."""
     s = sabit_yay(l=Line("c", "a"))
@@ -90,7 +81,6 @@ def test_k1_sabit_yay_ve_sabit_cizgi():
     noktalar_degismedi(res, s)
 
 
-@K1_XFAIL
 def test_k1_tutan_sabit_kisitla():
     """Kapsam 2: bilinmeyen yok, kısıt artığı 0 (|ca| = 10) → başarılı."""
     s = sabit_yay()
@@ -119,7 +109,6 @@ def test_k2_metinde_artik_bir():
     assert any(abs(v - 1.0) <= TOL_ARTIK for v in sayilar(str(e.value))), str(e.value)
 
 
-@K2_XFAIL
 def test_k2_metin_yayi_adlandirir():
     """Kapsam 2: "hangi kısıt/öğe tutmuyor" → yayın kimliği 'y' metinde geçer."""
     with pytest.raises(SketchError) as e:

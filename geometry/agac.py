@@ -33,11 +33,13 @@ from OCP.ShapeUpgrade import ShapeUpgrade_UnifySameDomain
 from OCP.TopAbs import TopAbs_FACE, TopAbs_SOLID
 from OCP.TopoDS import TopoDS
 
+from geometry import serbest
 from geometry.desen import ayna, dairesel, dogrusal, donustur_hole
 from geometry.dondur import dondur_arac, kenarlar, profil_yuzleri, uretilen, yuzler
 from geometry.features import DV_MIN, PAY, block, cylinder, hole
 from geometry.holes import counterbore_hole, countersink_hole, inclined_hole, tapped_hole
 from geometry.part import FaceRef, GeometryError, Hole, Part
+from geometry.serbest import Cizgi, Spline, Yay, Yol, YolParcasi  # noqa: F401 - SPEC 65a arayüzü
 from sketch.model import Plane, SegArc, SegLine, Sketch, SketchRegion
 
 SEMA = 1  # to_dict / from_dict sürümü
@@ -200,6 +202,55 @@ class Ayna:
     bastir: bool = False
 
 
+@dataclass(frozen=True)
+class Loft:
+    """SPEC 65a: profiller (≥ 2, sırayla) arası katı. ruled=True regle, aksi tek B-spline yan yüz (G1).
+
+    Her profil tek, deliksiz, kapalı bölge. Adlar bas, son; yan (ruled=False) ya da yan_1..yan_k
+    (ruled=True, kesit aralığı başına). islem "cikar" = malzeme kaldırır (SPEC 18'deki "kes").
+    """
+
+    kimlik: str
+    profiller: tuple[str, ...]
+    ruled: bool = False
+    islem: Literal["ekle", "cikar", "yeni"] = "ekle"
+    bastir: bool = False
+
+
+@dataclass(frozen=True)
+class Sweep:
+    """SPEC 65a: profil, yol boyunca süpürülür. Adlar bas, son, yan_i (profil kenarı başına).
+
+    yonlendirme "yardimci" ise yardimci yön vektörü zorunlu. islem "cikar" = malzeme kaldırır.
+    """
+
+    kimlik: str
+    profil: str
+    yol: Yol
+    yonlendirme: Literal["frenet", "sabit", "yardimci"] = "frenet"
+    yardimci: tuple[float, float, float] | None = None
+    islem: Literal["ekle", "cikar", "yeni"] = "ekle"
+    bastir: bool = False
+
+
+@dataclass(frozen=True)
+class BSplineYuzey:
+    """SPEC 65a: m × n nokta ağından (m, n ≥ 4) derece 3 B-spline yüzey.
+
+    kullanim "kalinlastir": kalinlik (± yüzey normaline göre) kadar katı; gövde yoksa yeni gövde, varsa
+    ekle. Adlar ust, alt, kenar_i. kullanim "kes": mevcut gövde yüzeyle bölünür, sakla tarafı (yüzey
+    normaline göre "ust" ya da "alt") kalır; kesik yüz adı kesit.
+    """
+
+    kimlik: str
+    noktalar: tuple[tuple[tuple[float, float, float], ...], ...]
+    tol: float = 0.01
+    kullanim: Literal["kalinlastir", "kes"] = "kalinlastir"
+    kalinlik: float = 1.0
+    sakla: Literal["ust", "alt"] = "alt"
+    bastir: bool = False
+
+
 Ozellik = (
     Blok
     | Silindir
@@ -212,6 +263,9 @@ Ozellik = (
     | DogrusalDesen
     | DaireselDesen
     | Ayna
+    | Loft
+    | Sweep
+    | BSplineYuzey
 )
 
 
@@ -266,6 +320,9 @@ _TURLER = (
     DogrusalDesen,
     DaireselDesen,
     Ayna,
+    Loft,
+    Sweep,
+    BSplineYuzey,
 )
 _DESEN_KAYNAGI = (Ekstruzyon, Dondurme, Delik)
 TOL_DUZLEM = 1e-6  # mm: yüze bağlı eskizde parçaların eş düzlemliliği
@@ -284,8 +341,10 @@ def _referanslar(oz) -> list[str]:
         v = getattr(oz, ad, None)
         if isinstance(v, FaceRef):
             k.append(v.feature)
-    if isinstance(oz, Ekstruzyon | Dondurme):
+    if isinstance(oz, Ekstruzyon | Dondurme | Sweep):
         k.append(oz.profil)
+    if isinstance(oz, Loft):
+        k += list(oz.profiller)
     if isinstance(oz, Pah | Yuvarlatma):
         for e in oz.kenarlar:
             k += [e.a.feature, e.b.feature]
@@ -312,8 +371,12 @@ def dogrula(agac: Agac) -> None:
                 sonra = any(o.kimlik == r for o in agac.ozellikler)
                 neden = "ondan sonra geliyor" if sonra else "ağaçta yok"
                 raise GeometryError(f"'{k}' özelliği '{r}' özelliğine bağlı ama '{r}' {neden}")
-        if isinstance(oz, Ekstruzyon | Dondurme) and not isinstance(onceki[oz.profil], Profil):
+        if isinstance(oz, Ekstruzyon | Dondurme | Sweep) and not isinstance(onceki[oz.profil], Profil):
             raise GeometryError(f"'{k}': profil '{oz.profil}' bir Profil değil")
+        if isinstance(oz, Loft):
+            for r in oz.profiller:
+                if not isinstance(onceki[r], Profil):
+                    raise GeometryError(f"'{k}': profil '{r}' bir Profil değil")
         if isinstance(oz, DogrusalDesen | DaireselDesen | Ayna) and oz.ozellikler is not None:
             if not oz.ozellikler:
                 raise GeometryError(f"'{k}': kaynak özellik listesi boş")
@@ -916,6 +979,50 @@ def _ayna(d: _Durum, oz: Ayna) -> None:
     d.holes = d.holes + tuple(donustur_hole(h, T) for h in d.holes)
 
 
+# --- SPEC 65a: serbest yüzey (OCCT çağrıları geometry/serbest.py'de) ---------------------------------------
+
+
+_SERBEST_ISLEM = {"ekle": "ekle", "cikar": "kes", "yeni": "yeni"}
+
+
+def _serbest_islem(oz) -> str:
+    if oz.islem not in _SERBEST_ISLEM:
+        raise GeometryError(f"'{oz.kimlik}': islem geçersiz ({oz.islem})")
+    return _SERBEST_ISLEM[oz.islem]
+
+
+def _loft(d: _Durum, oz: Loft) -> None:
+    islem = _serbest_islem(oz)
+    govde, yerel = serbest.loft_govde([d.profiller[p] for p in oz.profiller], ruled=bool(oz.ruled))
+    _arac_uygula(d, govde, yerel, islem, oz.kimlik)
+
+
+def _sweep(d: _Durum, oz: Sweep) -> None:
+    islem = _serbest_islem(oz)
+    plane, bolgeler = d.profiller[oz.profil]
+    govde, yerel = serbest.sweep_govde(plane, bolgeler, oz.yol, oz.yonlendirme, oz.yardimci)
+    _arac_uygula(d, govde, yerel, islem, oz.kimlik)
+
+
+def _bspline(d: _Durum, oz: BSplineYuzey) -> None:
+    yuzey = serbest.bspline_yuzey(oz.noktalar, oz.tol)
+    if oz.kullanim == "kalinlastir":
+        govde, yerel = serbest.kalinlastir(yuzey, oz.kalinlik)
+        _arac_uygula(d, govde, yerel, "yeni" if d.shape is None else "ekle", oz.kimlik)
+        return
+    if oz.kullanim != "kes":
+        raise GeometryError(f"'{oz.kimlik}': kullanim geçersiz ({oz.kullanim!r})")
+    if d.shape is None:
+        raise GeometryError(f"'{oz.kimlik}': yüzeyle kesme için önce bir gövde gerekli")
+    kati, kesit, op = serbest.yuzle_kes_gecmis(d.shape, yuzey, oz.sakla)
+    adlar = _gecir(d.adlar, op, kati)
+    if kesit:
+        adlar[(oz.kimlik, "kesit")] = kesit
+    d.shape, d.adlar = _birlestir_alanlar(kati, adlar)
+    d.shape = _tek_kati(d.shape, oz.kimlik)
+    d.adlar = _gecir(d.adlar, _Yok(), d.shape)
+
+
 def _uygula(d: _Durum, oz, coz: Coz | None) -> None:
     if isinstance(oz, Blok):
         _blok(d, oz)
@@ -935,6 +1042,12 @@ def _uygula(d: _Durum, oz, coz: Coz | None) -> None:
         _desen(d, oz)
     elif isinstance(oz, Ayna):
         _ayna(d, oz)
+    elif isinstance(oz, Loft):
+        _loft(d, oz)
+    elif isinstance(oz, Sweep):
+        _sweep(d, oz)
+    elif isinstance(oz, BSplineYuzey):
+        _bspline(d, oz)
     else:  # dogrula yakalar
         raise GeometryError(f"bilinmeyen özellik türü: {type(oz).__name__}")
 
@@ -1028,6 +1141,39 @@ def _seg_oku(v: dict):
     raise GeometryError(f"bilinmeyen kenar türü: {v['tur']}")
 
 
+def _liste_derin(v):
+    """İç içe tuple / ndarray → iç içe liste (JSON)."""
+    if isinstance(v, tuple | list | np.ndarray):
+        return [_liste_derin(x) for x in v]
+    return float(v)
+
+
+def _tuple_derin(v):
+    """İç içe liste → iç içe tuple, sayılar float (dataclass eşitliği için)."""
+    if isinstance(v, list | tuple):
+        return tuple(_tuple_derin(x) for x in v)
+    return float(v)
+
+
+def _yol_parca_sozluk(p) -> dict:
+    tur = {Cizgi: "cizgi", Yay: "yay", Spline: "spline"}.get(type(p))
+    if tur is None:
+        raise GeometryError(f"bilinmeyen yol parçası: {p!r}")
+    d = {"tur": tur}
+    for f in dataclasses.fields(p):
+        v = getattr(p, f.name)
+        d[f.name] = None if v is None else _liste_derin(v)
+    return d
+
+
+def _yol_parca_oku(v: dict):
+    turler = {"cizgi": Cizgi, "yay": Yay, "spline": Spline}
+    t = turler.get(v.get("tur"))
+    if t is None:
+        raise GeometryError(f"bilinmeyen yol parçası türü: {v.get('tur')!r}")
+    return t(**{k: None if x is None else _tuple_derin(x) for k, x in v.items() if k != "tur"})
+
+
 def _deger(ad: str, v):
     """Özellik alanını JSON değerine çevirir."""
     if v is None:
@@ -1046,6 +1192,10 @@ def _deger(ad: str, v):
         return v.to_dict()
     if ad == "kenarlar":
         return [[str(e.a), str(e.b)] for e in v]
+    if ad == "yol":
+        return {"parcalar": [_yol_parca_sozluk(p) for p in v.parcalar]}
+    if ad == "noktalar":
+        return _liste_derin(v)
     if isinstance(v, tuple):
         return [list(x) if isinstance(x, tuple) else x for x in v]
     if isinstance(v, np.ndarray):
@@ -1070,11 +1220,13 @@ def _oku(ad: str, v):
         return Sketch.from_dict(v)
     if ad == "kenarlar":
         return tuple(EdgeRef(FaceRef.parse(a), FaceRef.parse(b)) for a, b in v)
-    if ad in ("noktalar",):
-        return tuple(tuple(float(x) for x in p) for p in v)
-    if ad in ("eksen_p", "eksen_y", "e1", "e2"):
+    if ad == "noktalar":
+        return _tuple_derin(v)
+    if ad == "yol":
+        return Yol(tuple(_yol_parca_oku(p) for p in v["parcalar"]))
+    if ad in ("eksen_p", "eksen_y", "e1", "e2", "yardimci"):
         return tuple(float(x) for x in v)
-    if ad in ("bolge_sec", "ozellikler"):
+    if ad in ("bolge_sec", "ozellikler", "profiller"):
         return tuple(v)
     return v
 

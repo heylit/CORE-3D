@@ -140,7 +140,8 @@ class Arc:
 class Cycle:
     """Delik çevrimi satırı (G81/G82/G83/G84, G98/G99). `first` → çevrimin ilk satırı (Z R Q P F yazılır).
 
-    `p`: G82 dipte bekleme [s] (SPEC 04b); biçimleyici dile göre ms (Fanuc) veya s (Haas) yazar."""
+    `p`: G82 dipte bekleme [s] (SPEC 04b); biçimleyici dile göre ms (Fanuc) veya s (Haas) yazar.
+    `pitch`: yalnız G84 ilk satırında, takımın hatvesi (AT4)."""
 
     kind: str
     retract: str
@@ -152,6 +153,7 @@ class Cycle:
     F: float | None
     first: bool
     p: float | None = None
+    pitch: float | None = None  # G84 diş hatvesi [mm] (AT4: Sinumerik CYCLE84 PIT); ISO biçimleyici kullanmaz
 
 
 @dataclass(frozen=True)

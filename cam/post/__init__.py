@@ -38,7 +38,7 @@ from cam.post.blocks import (
 from cam.post.check import check_machine, check_safe_z, machine_extents
 from cam.post.format_heidenhain import HEIDENHAIN, HEIDENHAIN_CEVRIM, format_heidenhain
 from cam.post.format_iso import HAAS, _guvenli_z, format, plan
-from cam.post.format_sinumerik import SINUMERIK, format_sinumerik
+from cam.post.format_sinumerik import SINUMERIK, SINUMERIK_CEVRIM, format_sinumerik
 from cam.post.lathe import check_lathe, post_lathe
 from cam.post.machine import builtin_machines, load_machine, save_machine
 from cam.post.multiaxis import post5, swivel_angles
@@ -51,6 +51,7 @@ __all__ = [
     "HEIDENHAIN",
     "HEIDENHAIN_CEVRIM",
     "SINUMERIK",
+    "SINUMERIK_CEVRIM",
     "Arc",
     "AxisLimits",
     "Block",
@@ -105,13 +106,13 @@ def dialect_for(machine: MachineProfile) -> Dialect | LatheDialect:
 
 
 def _cevrimli(machine: MachineProfile) -> Dialect:
-    """`post(cycles=True)` lehçesi (SPEC AT5)."""
+    """`post(cycles=True)` lehçesi: Sinumerik → `SINUMERIK_CEVRIM` (AT4), Heidenhain → `HEIDENHAIN_CEVRIM`
+    (AT5); başka dilde CamError (ISO dilleri çevrimi zaten yazar, seçim yok)."""
+    if machine.controller == "sinumerik":
+        return SINUMERIK_CEVRIM
     if machine.controller == "heidenhain":
         return HEIDENHAIN_CEVRIM
-    d = dialect_for(machine)
-    if not d.canned_cycles:
-        raise CamError(f"Tezgâh profili '{machine.name}': {machine.controller} delik çevrimi yazamıyor")
-    return d
+    raise CamError(f"{machine.controller}: cycles=True yalnız Sinumerik (AT4) ve Heidenhain'de (AT5) geçerli")
 
 
 def _ayni_boy(ops: list[Toolpath | DrillOp], machine: MachineProfile) -> None:
@@ -141,10 +142,11 @@ def post(
 
     `length_offsets` (yalnız GRBL, SPEC 14): her takım değişiminden sonra `G43.1 Z<ΔL>`. GRBL'de takım boyu
     tablosu olmadığından, verilmezse bütün takımların ölçü boyu aynı olmalıdır.
+    `cycles` (AT4, Sinumerik): True → delik op'ları `MCALL CYCLE81..84` ile (`SINUMERIK_CEVRIM`);
+    RFP = `stock_top`, verilmezse kurulumun ham malzeme üstü. False → çıktı öncekiyle bayt bayt aynı.
     `coolant` (SPEC AT3): "M8" sıvı, "M7" sis (GRBL'de yok), `None` → soğutma yazılmaz (çıktı bayt bayt aynı).
-    `cycles` (SPEC AT5): Heidenhain'de delik op'ları `CYCL DEF 200 / 203 / 207` + `M99` ile yazılır
-    (G82 ve kılavuz da); `False` → kanonik açılım, çıktı bayt bayt öncekiyle aynı. Çevrimleri zaten
-    yazan ISO dillerinde (Fanuc, Haas) etkisizdir; çevrimsiz dillerde CamError.
+    `cycles` (SPEC AT5, Heidenhain): True → `CYCL DEF 200 / 203 / 207` + `M99` (G82 ve kılavuz da);
+    başka dillerde True → CamError.
     Önce bütün denetimler: ihlalde CamError, metin üretilmez."""
     if machine.kind == "lathe":
         raise CamError(f"Tezgâh profili '{machine.name}' torna profili; post_lathe kullanın")
@@ -172,7 +174,8 @@ def post(
         yorum.append(Comment(UYARI))
     blocks = [Start(program_no, wcs), *yorum, *blocks[1:]]
     if machine.controller == "sinumerik":
-        return format_sinumerik(blocks, d)
+        rfp = stock_top if stock_top is not None or setup is None else setup.stock.zmax
+        return format_sinumerik(blocks, d, rfp)
     if machine.controller == "heidenhain":
         return format_heidenhain(blocks, machine.presets or {}, d, str(program_no))
     return format(blocks, d)

@@ -262,9 +262,12 @@ class _HeidenhainFormatter:
                 raise CamError("Heidenhain: G83 dalma derinliği (Q) yok")
             q.update({211: 0.0, 212: 0.0, 213: 0.0, 205: 0.0, 208: FMAX_F, 256: 0.2})
         if no == 207:
-            if not self.rpm:
+            if b.pitch is not None:
+                q[239] = b.pitch  # takımın hatvesi (AT4 Cycle.pitch)
+            elif not self.rpm:
                 raise CamError("Heidenhain: kılavuz çevriminde devir bilinmiyor")
-            q[239] = round(b.F / self.rpm, 9)  # F = S · P tam yazılır (SPEC 04b tap_feed)
+            else:
+                q[239] = round(b.F / self.rpm, 9)  # F = S · P tam yazılır (SPEC 04b tap_feed)
         self.z_ret = b.r + max(q[200], q[204])
         self.f_yaz = b.F
         satir = [f"CYCL DEF {no} {CEVRIM_ADI[no]}"]

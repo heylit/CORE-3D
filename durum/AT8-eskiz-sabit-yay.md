@@ -6,3 +6,6 @@
     K3 (yalnız sabit nokta, boş eskiz), Kapsam 1 (denklemsiz serbest nokta → DOF 2).
 - Kodlayıcı: `sketch/solver.py`; test dosyasına dokunmaz. Kod yeşil olunca test oturumu xfail işaretlerini kaldırır,
   kodlayıcı o commit'i cherry-pick eder.
+- 2026-12-28 kod oturumu: `sketch/solver.py` — `_redundant` boş Jacobian'da (bilinmeyen ya da denklem yok)
+  SVD'ye girmez; `_conflict` tutmayan yay iç koşulunu (`|ca| = |cb|`) yay kimliğiyle metne yazar.
+  Yerelde 5 xfail işaretli test XPASS; `tests/sketch` geri kalanı yeşil. İşaret kaldırma test oturumunda.

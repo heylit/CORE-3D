@@ -33,6 +33,7 @@ from OCP.ShapeUpgrade import ShapeUpgrade_UnifySameDomain
 from OCP.TopAbs import TopAbs_FACE, TopAbs_SOLID
 from OCP.TopoDS import TopoDS
 
+from geometry import serbest
 from geometry.desen import ayna, dairesel, dogrusal, donustur_hole
 from geometry.dondur import dondur_arac, kenarlar, profil_yuzleri, uretilen, yuzler
 from geometry.features import DV_MIN, PAY, block, cylinder, hole
@@ -323,7 +324,6 @@ _TURLER = (
     Sweep,
     BSplineYuzey,
 )
-_SERBEST = (Loft, Sweep, BSplineYuzey)
 _DESEN_KAYNAGI = (Ekstruzyon, Dondurme, Delik)
 TOL_DUZLEM = 1e-6  # mm: yüze bağlı eskizde parçaların eş düzlemliliği
 ASAGI = np.array([0.0, 0.0, -1.0])
@@ -982,16 +982,45 @@ def _ayna(d: _Durum, oz: Ayna) -> None:
 # --- SPEC 65a: serbest yüzey (OCCT çağrıları geometry/serbest.py'de) ---------------------------------------
 
 
+_SERBEST_ISLEM = {"ekle": "ekle", "cikar": "kes", "yeni": "yeni"}
+
+
+def _serbest_islem(oz) -> str:
+    if oz.islem not in _SERBEST_ISLEM:
+        raise GeometryError(f"'{oz.kimlik}': islem geçersiz ({oz.islem})")
+    return _SERBEST_ISLEM[oz.islem]
+
+
 def _loft(d: _Durum, oz: Loft) -> None:
-    raise NotImplementedError
+    islem = _serbest_islem(oz)
+    govde, yerel = serbest.loft_govde([d.profiller[p] for p in oz.profiller], ruled=bool(oz.ruled))
+    _arac_uygula(d, govde, yerel, islem, oz.kimlik)
 
 
 def _sweep(d: _Durum, oz: Sweep) -> None:
-    raise NotImplementedError
+    islem = _serbest_islem(oz)
+    plane, bolgeler = d.profiller[oz.profil]
+    govde, yerel = serbest.sweep_govde(plane, bolgeler, oz.yol, oz.yonlendirme, oz.yardimci)
+    _arac_uygula(d, govde, yerel, islem, oz.kimlik)
 
 
 def _bspline(d: _Durum, oz: BSplineYuzey) -> None:
-    raise NotImplementedError
+    yuzey = serbest.bspline_yuzey(oz.noktalar, oz.tol)
+    if oz.kullanim == "kalinlastir":
+        govde, yerel = serbest.kalinlastir(yuzey, oz.kalinlik)
+        _arac_uygula(d, govde, yerel, "yeni" if d.shape is None else "ekle", oz.kimlik)
+        return
+    if oz.kullanim != "kes":
+        raise GeometryError(f"'{oz.kimlik}': kullanim geçersiz ({oz.kullanim!r})")
+    if d.shape is None:
+        raise GeometryError(f"'{oz.kimlik}': yüzeyle kesme için önce bir gövde gerekli")
+    kati, kesit, op = serbest.yuzle_kes_gecmis(d.shape, yuzey, oz.sakla)
+    adlar = _gecir(d.adlar, op, kati)
+    if kesit:
+        adlar[(oz.kimlik, "kesit")] = kesit
+    d.shape, d.adlar = _birlestir_alanlar(kati, adlar)
+    d.shape = _tek_kati(d.shape, oz.kimlik)
+    d.adlar = _gecir(d.adlar, _Yok(), d.shape)
 
 
 def _uygula(d: _Durum, oz, coz: Coz | None) -> None:
@@ -1112,6 +1141,39 @@ def _seg_oku(v: dict):
     raise GeometryError(f"bilinmeyen kenar türü: {v['tur']}")
 
 
+def _liste_derin(v):
+    """İç içe tuple / ndarray → iç içe liste (JSON)."""
+    if isinstance(v, tuple | list | np.ndarray):
+        return [_liste_derin(x) for x in v]
+    return float(v)
+
+
+def _tuple_derin(v):
+    """İç içe liste → iç içe tuple, sayılar float (dataclass eşitliği için)."""
+    if isinstance(v, list | tuple):
+        return tuple(_tuple_derin(x) for x in v)
+    return float(v)
+
+
+def _yol_parca_sozluk(p) -> dict:
+    tur = {Cizgi: "cizgi", Yay: "yay", Spline: "spline"}.get(type(p))
+    if tur is None:
+        raise GeometryError(f"bilinmeyen yol parçası: {p!r}")
+    d = {"tur": tur}
+    for f in dataclasses.fields(p):
+        v = getattr(p, f.name)
+        d[f.name] = None if v is None else _liste_derin(v)
+    return d
+
+
+def _yol_parca_oku(v: dict):
+    turler = {"cizgi": Cizgi, "yay": Yay, "spline": Spline}
+    t = turler.get(v.get("tur"))
+    if t is None:
+        raise GeometryError(f"bilinmeyen yol parçası türü: {v.get('tur')!r}")
+    return t(**{k: None if x is None else _tuple_derin(x) for k, x in v.items() if k != "tur"})
+
+
 def _deger(ad: str, v):
     """Özellik alanını JSON değerine çevirir."""
     if v is None:
@@ -1130,6 +1192,10 @@ def _deger(ad: str, v):
         return v.to_dict()
     if ad == "kenarlar":
         return [[str(e.a), str(e.b)] for e in v]
+    if ad == "yol":
+        return {"parcalar": [_yol_parca_sozluk(p) for p in v.parcalar]}
+    if ad == "noktalar":
+        return _liste_derin(v)
     if isinstance(v, tuple):
         return [list(x) if isinstance(x, tuple) else x for x in v]
     if isinstance(v, np.ndarray):
@@ -1154,11 +1220,13 @@ def _oku(ad: str, v):
         return Sketch.from_dict(v)
     if ad == "kenarlar":
         return tuple(EdgeRef(FaceRef.parse(a), FaceRef.parse(b)) for a, b in v)
-    if ad in ("noktalar",):
-        return tuple(tuple(float(x) for x in p) for p in v)
-    if ad in ("eksen_p", "eksen_y", "e1", "e2"):
+    if ad == "noktalar":
+        return _tuple_derin(v)
+    if ad == "yol":
+        return Yol(tuple(_yol_parca_oku(p) for p in v["parcalar"]))
+    if ad in ("eksen_p", "eksen_y", "e1", "e2", "yardimci"):
         return tuple(float(x) for x in v)
-    if ad in ("bolge_sec", "ozellikler"):
+    if ad in ("bolge_sec", "ozellikler", "profiller"):
         return tuple(v)
     return v
 
@@ -1166,8 +1234,6 @@ def _oku(ad: str, v):
 def _oz_sozluk(oz) -> dict:
     if not isinstance(oz, _TURLER):
         raise GeometryError(f"bilinmeyen özellik türü: {type(oz).__name__}")
-    if isinstance(oz, _SERBEST):  # SPEC 65a: yol / nokta ağı JSON'u
-        raise NotImplementedError
     d = {"tur": type(oz).__name__}
     for f in dataclasses.fields(oz):
         d[f.name] = _deger(f.name, getattr(oz, f.name))
@@ -1191,8 +1257,6 @@ def from_dict(d: dict) -> Agac:
         t = turler.get(o.get("tur"))
         if t is None:
             raise GeometryError(f"bilinmeyen özellik türü: {o.get('tur')!r}")
-        if t in _SERBEST:  # SPEC 65a: yol / nokta ağı JSON'u
-            raise NotImplementedError
         alanlar = {f.name for f in dataclasses.fields(t)}
         try:
             ozellikler.append(t(**{k: _oku(k, v) for k, v in o.items() if k != "tur" and k in alanlar}))

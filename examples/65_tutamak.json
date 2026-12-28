@@ -1,0 +1,120 @@
+{
+  "sema": 1,
+  "ozellikler": [
+    {
+      "tur": "Blok",
+      "kimlik": "govde",
+      "a": 100,
+      "b": 40,
+      "c": 20,
+      "bastir": false
+    },
+    {
+      "tur": "Profil",
+      "kimlik": "kesit",
+      "duzlem": {
+        "plane": {
+          "origin": [
+            20.0,
+            20.0,
+            15.0
+          ],
+          "normal": [
+            0.0,
+            0.0,
+            1.0
+          ],
+          "xdir": [
+            1.0,
+            0.0,
+            0.0
+          ]
+        }
+      },
+      "bolgeler": [
+        {
+          "outer": [
+            {
+              "tur": "yay",
+              "center": [
+                0.0,
+                0.0
+              ],
+              "r": 5.0,
+              "start": [
+                5.0,
+                0.0
+              ],
+              "end": [
+                5.0,
+                0.0
+              ],
+              "ccw": true,
+              "src": "c"
+            }
+          ],
+          "holes": []
+        }
+      ],
+      "eskiz": null,
+      "bastir": false
+    },
+    {
+      "tur": "Sweep",
+      "kimlik": "tutamak",
+      "profil": "kesit",
+      "yol": {
+        "parcalar": [
+          {
+            "tur": "cizgi",
+            "p0": [
+              20.0,
+              20.0,
+              15.0
+            ],
+            "p1": [
+              20.0,
+              20.0,
+              30.0
+            ]
+          },
+          {
+            "tur": "yay",
+            "p0": [
+              20.0,
+              20.0,
+              30.0
+            ],
+            "p1": [
+              50.0,
+              20.0,
+              60.0
+            ],
+            "p2": [
+              80.0,
+              20.0,
+              30.0
+            ]
+          },
+          {
+            "tur": "cizgi",
+            "p0": [
+              80.0,
+              20.0,
+              30.0
+            ],
+            "p1": [
+              80.0,
+              20.0,
+              15.0
+            ]
+          }
+        ]
+      },
+      "yonlendirme": "frenet",
+      "yardimci": null,
+      "islem": "ekle",
+      "bastir": false
+    }
+  ]
+}

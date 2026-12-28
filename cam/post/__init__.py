@@ -36,7 +36,7 @@ from cam.post.blocks import (
     sogutma_kodu,
 )
 from cam.post.check import check_machine, check_safe_z, machine_extents
-from cam.post.format_heidenhain import HEIDENHAIN, format_heidenhain
+from cam.post.format_heidenhain import HEIDENHAIN, HEIDENHAIN_CEVRIM, format_heidenhain
 from cam.post.format_iso import HAAS, _guvenli_z, format, plan
 from cam.post.format_sinumerik import SINUMERIK, format_sinumerik
 from cam.post.lathe import check_lathe, post_lathe
@@ -49,6 +49,7 @@ from cam.post.read_sinumerik import read_sinumerik
 __all__ = [
     "HAAS",
     "HEIDENHAIN",
+    "HEIDENHAIN_CEVRIM",
     "SINUMERIK",
     "Arc",
     "AxisLimits",
@@ -103,6 +104,16 @@ def dialect_for(machine: MachineProfile) -> Dialect | LatheDialect:
     return d
 
 
+def _cevrimli(machine: MachineProfile) -> Dialect:
+    """`post(cycles=True)` lehçesi (SPEC AT5)."""
+    if machine.controller == "heidenhain":
+        return HEIDENHAIN_CEVRIM
+    d = dialect_for(machine)
+    if not d.canned_cycles:
+        raise CamError(f"Tezgâh profili '{machine.name}': {machine.controller} delik çevrimi yazamıyor")
+    return d
+
+
 def _ayni_boy(ops: list[Toolpath | DrillOp], machine: MachineProfile) -> None:
     """Ofsetsiz GRBL programında ölçü boyları (gauge_length) farklıysa CamError: ikinci takım
     ΔL kadar yanlış Z'de keserdi. Boyu bilinmeyen takım, boyu bilinenle aynı sayılmaz."""
@@ -124,12 +135,16 @@ def post(
     stock_top: float | None = None,
     length_offsets: dict[int, float] | None = None,
     coolant: str | None = None,
+    cycles: bool = False,
 ) -> str:
     """Denetim + plan + biçim. İş sıfırı kodu `setup.wcs.code` (yoksa G54); koordinat basamağı profilden.
 
     `length_offsets` (yalnız GRBL, SPEC 14): her takım değişiminden sonra `G43.1 Z<ΔL>`. GRBL'de takım boyu
     tablosu olmadığından, verilmezse bütün takımların ölçü boyu aynı olmalıdır.
     `coolant` (SPEC AT3): "M8" sıvı, "M7" sis (GRBL'de yok), `None` → soğutma yazılmaz (çıktı bayt bayt aynı).
+    `cycles` (SPEC AT5): Heidenhain'de delik op'ları `CYCL DEF 200 / 203 / 207` + `M99` ile yazılır
+    (G82 ve kılavuz da); `False` → kanonik açılım, çıktı bayt bayt öncekiyle aynı. Çevrimleri zaten
+    yazan ISO dillerinde (Fanuc, Haas) etkisizdir; çevrimsiz dillerde CamError.
     Önce bütün denetimler: ihlalde CamError, metin üretilmez."""
     if machine.kind == "lathe":
         raise CamError(f"Tezgâh profili '{machine.name}' torna profili; post_lathe kullanın")
@@ -139,7 +154,7 @@ def post(
     check_machine(machine, ops, setup, program_no)
     if machine.controller == "grbl" and length_offsets is None:
         _ayni_boy(ops, machine)
-    d = replace(dialect_for(machine), decimals=machine.decimals)
+    d = replace(_cevrimli(machine) if cycles else dialect_for(machine), decimals=machine.decimals)
     check_safe_z(machine, ops, setup, _guvenli_z(ops, d, safe_z, stock_top))
     blocks = plan(
         ops,

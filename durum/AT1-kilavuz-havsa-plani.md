@@ -3,8 +3,8 @@
 Dal (test): `claude/project-thread-kyqzmm` · Dal (kod, PR): `claude/project-thread-8xe45z` · Oturum: bulut
 
 ## Sıradaki adım
-Test oturumu K5 ve K6 testlerindeki iki test hatasını düzeltip `xfail` işaretlerini kod dalının ucunda kaldırır;
-kod oturumu o commit'i cherry-pick eder, CI yeşilse birleşir.
+Test oturumu kalan iki `xfail` işaretini (matkaptan derine inme) kod dalının ucunda kaldırır; kod oturumu alır,
+CI yeşilse birleşir.
 
 ## Test durumu
 | Tarih | Geçen | Kalan | Not |
@@ -22,11 +22,9 @@ kod oturumu o commit'i cherry-pick eder, CI yeşilse birleşir.
 - Tezgah: iki yeni gerekçe metni `_plan_kopru.py` ve `plan_yardim.ts`'te (koordinatör kararı, 12-28 05:38).
 
 ## Açık sorular
-- K5 testi: S3 stokta (alt −3) plan ikinci bağlamada `alt_yuz` op'u üretir; `delik_indisleri(o.feature)` bütün
-  op'larda çağrıldığı için `alt_yuz` adresinde AssertionError. Test hatası.
-- K6 testi: Fanuc post `03-cep_kalan-T3` devrini (S10610) tezgâh sınırı 10000 dışında bulup reddediyor; AT1 ile
-  ilgisiz, planda `n_max` verilmeli. Test hatası.
-- Risk: boydan boya dişte kılavuz `lead·P` kadar taşar, matkap ise `breakthrough + uç konisi` kadar; uç açısı
-  olmayan matkapta (b = 1) kılavuz stok altında matkabın açmadığı yere iner (S3 örneğinde −2,5'e karşı −1).
+- K5 / K6 test hataları test oturumunda düzeltildi (ab53f13).
+- Kılavuz ucu matkap ucundan derine inecekse (uç açısız matkap, boydan boya) plan kılavuzu
+  `dis_derinligi_yetmiyor` ile reddeder (kısmak yerine: kısılırsa son dişler eksik kalır; yeni not kodu da
+  Tezgah'ta metinsizdi). Çözüm kütüphanede matkaba uç açısı girmek. Test `test_K2_kilavuz_matkaptan_derine_inmez`.
 - Tezgah `NOT_METNI`'nde `uc_acisi_yok` ve `alt_bosluk_kullanildi` metni yok; bu notlar Tezgah'a gelirse KeyError.
   Test `set(NOT_METNI) == 4 kod` sabitlediği için burada eklenmedi (AT11 / test oturumu).

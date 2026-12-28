@@ -318,6 +318,7 @@ def write(
     stock_top: float | None = None,
     setup: Setup | None = None,
     length_offsets: dict[int, float] | None = None,
+    alt_bosluk: float = 0.0,
 ) -> str:
     """Op listesini `dialect` diline çevirir. Önce her op doğrulanır (CamError).
 
@@ -328,6 +329,7 @@ def write(
 
     SPEC 14: `setup` verilirse bağlama denetimi, programda iş sıfırı kodu ve ham malzemeden güvenli Z;
     `length_offsets` (yalnız GRBL) her takım değişiminden sonra `G43.1 Z<ΔL>`.
+    `alt_bosluk` (AT2): bağlama denetiminde stok tabanı altındaki serbest boşluk [mm].
     """
     for op in ops:
         if isinstance(op, Toolpath):
@@ -343,7 +345,7 @@ def write(
             raise CamError(f"Yazılamayan op tipi: {type(op).__name__}")
     z_top = max((op.start[2] for op in ops), default=0.0)
     if setup is not None:
-        check_setup(setup, ops)
+        check_setup(setup, ops, alt_bosluk=alt_bosluk)
         ust = clearance_height(setup, 0.0)  # malzeme / bağlama elemanlarının en üstü
         if safe_z is None:
             safe_z = max(clearance_height(setup), z_top)

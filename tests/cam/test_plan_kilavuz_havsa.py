@@ -2,7 +2,7 @@
 
 Testler yalnız AT1 metninden, SPEC 29 testlerinin yardımcılarından (tests/cam/test_plan.py) ve sabit
 arayüzlerden (geometry.part.Hole, cam.model.Tool, cam.cevrimler.DwellDrillOp / TapOp, cam.post) yazıldı;
-cam/plan.py gövdesi okunmadı. Kod gelene kadar yeni davranış testleri xfail(strict=True) işaretlidir.
+cam/plan.py gövdesi okunmadı.
 
 El hesapları (z_e = 20, giriş üst yüzde, eksen −Z):
 - Havşa dalma boyu (koni, tepe açısı φ, düz uç tip_d): yarıçap farkı (csk_d − tip_d)/2, koni yüksekliği
@@ -39,8 +39,6 @@ from tests.cam.test_plan import (
     plan,
     yuz,
 )
-
-AT1 = pytest.mark.xfail(strict=True, reason="SPEC AT1: plan havşa / kılavuz bağlamıyor (kod yok)")
 
 S3 = Stock(-2, -2, -3, 102, 62, 22)  # stok altı −3: boydan boya delik taşabilir
 Z_E = 20.0
@@ -87,6 +85,11 @@ def kilavuz_takimi(
     )
 
 
+def uc_acili_matkaplar(phi: float = 118.0) -> list[Tool]:
+    """Ek A takımları; matkaplara uç açısı φ verilmiş (Ek A tablosunda yok)."""
+    return [replace(t, tip_angle=phi) if t.kind is ToolKind.DRILL else t for t in freze_takimlari()]
+
+
 def lib_ile(*ekler: Tool) -> ToolLibrary:
     """Ek A kütüphanesi + verilen havşa / kılavuz takımları."""
     return ToolLibrary([*freze_takimlari(), *ekler])
@@ -118,7 +121,6 @@ def delik_indisleri(feature: str) -> list[int]:
 # ---------------------------------------------------------------- kodlar
 
 
-@AT1
 def test_kodlar():
     """§4: yeni kodlar listede; kilavuz_cevrimi_yok geri uyum için kalır."""
     for kod in ("havsa_takimi_yok", "kilavuz_takimi_yok", "dis_derinligi_yetmiyor", "kilavuz_cevrimi_yok"):
@@ -128,7 +130,6 @@ def test_kodlar():
 # ---------------------------------------------------------------- K1 havşa
 
 
-@AT1
 def test_K1_havsa_90():
     """Ø12, φ = 90°, tip_d = 0 → z = z_e − 6 (±1e-9); op G82, bekleme varsayılanı 0.2 s."""
     lib = lib_ile(havsa_takimi())
@@ -148,7 +149,6 @@ def test_K1_havsa_90():
     assert p.unplanned == ()
 
 
-@AT1
 def test_K1_havsa_82_uc_capli():
     """Ø10, φ = 82°, tip_d = 2: h = 4 / tan 41° = 4.6015 (±1e-4)."""
     h = 4.0 / math.tan(math.radians(41.0))
@@ -160,7 +160,6 @@ def test_K1_havsa_82_uc_capli():
     assert Z_E - op.op.z == pytest.approx(4.6015, abs=1e-4)
 
 
-@AT1
 def test_K1_havsa_bekleme_secenegi():
     """MillOptions.csk_dwell op'a aynen geçer."""
     lib = lib_ile(havsa_takimi())
@@ -169,7 +168,6 @@ def test_K1_havsa_bekleme_secenegi():
     assert op.op.dwell == pytest.approx(0.5, abs=TOL)
 
 
-@AT1
 def test_K1_havsa_aci_toleransi():
     """tip_angle == csk_angle ±1e-6: 5e-7 fark kabul, 1e-5 fark ret."""
     p = plan(ozellik(holes=[havsali()]), stock=S3, lib=lib_ile(havsa_takimi(phi=90.0 + 5e-7)))
@@ -182,7 +180,6 @@ def test_K1_havsa_aci_toleransi():
 # ---------------------------------------------------------------- K2 kılavuz
 
 
-@AT1
 def test_K2_kilavuz_kor():
     """M8, lead 2, thread_depth 12, depth 15 → z_tap = z_e − 14.5; G84, F = S · 1.25 tam."""
     lib = lib_ile(kilavuz_takimi())
@@ -207,16 +204,17 @@ def test_K2_kilavuz_kor():
     assert p.unplanned == ()
 
 
-@AT1
 def test_K2_kilavuz_boydan_boya():
-    """Boydan boya M8 × 20, stok altı −3: z_tap = z_e − 20 − 2.5 = −2.5 (kısılmaz)."""
-    lib = lib_ile(kilavuz_takimi())
+    """Boydan boya M8 × 20, stok altı −3: z_tap = z_e − 20 − 2.5 = −2.5 (kısılmaz).
+
+    Matkaplar 118° uç açılı: Ø6.8 ucu b = min(1 + 3.4/tan 59°, 3) = 3 → z = −3 ≤ −2.5
+    (kılavuz delinmiş boyun içinde)."""
+    lib = ToolLibrary([*uc_acili_matkaplar(), kilavuz_takimi()])
     p = plan(ozellik(holes=[m8(depth=20.0, through=True)]), stock=S3, lib=lib)
     (op,) = turden(p, "kilavuz")
     assert op.op.z == pytest.approx(-2.5, abs=TOL)
 
 
-@AT1
 def test_K2_kilavuz_boydan_boya_stok_tabani():
     """Stok altı 0 (alt_bosluk 0): taşma AT2 kuralıyla stok tabanına kısılır → z_tap = 0."""
     lib = lib_ile(kilavuz_takimi())
@@ -225,10 +223,43 @@ def test_K2_kilavuz_boydan_boya_stok_tabani():
     assert op.op.z == pytest.approx(0.0, abs=TOL)
 
 
+DERIN = pytest.mark.xfail(strict=True, reason="AT1 kodu: kılavuz ucu matkap ucundan derine iniyor")
+
+
+@pytest.mark.parametrize(
+    ("uc_acisi", "stok", "alt_bosluk"),
+    [
+        pytest.param(None, S3, 0.0, id="ucsuz-stok-3", marks=DERIN),
+        pytest.param(118.0, S3, 0.0, id="118-stok-3"),
+        pytest.param(None, STOK, 5.0, id="ucsuz-alt_bosluk-5", marks=DERIN),
+        pytest.param(118.0, STOK, 5.0, id="118-alt_bosluk-5"),
+        pytest.param(None, STOK, 0.0, id="ucsuz-stok-0"),
+    ],
+)
+def test_K2_kilavuz_matkaptan_derine_inmez(uc_acisi, stok, alt_bosluk):
+    """Güvenlik: kılavuz ucu aynı deliğin matkap ucundan (z_drill) aşağı inmez; inerse kılavuz delinmemiş
+    malzemeye dalar ve kırılır. Boydan boya M8 × 20: z_tap = −2.5 ister; uç açısız matkap yalnız
+    breakthrough = 1 mm iner (z = −1). Plan ya kılavuzu z_drill'e kısar ya da kılavuzu planlamaz (gerekçeyle);
+    hangisi olacağı SPEC'te yok, test ikisini de kabul eder."""
+    ts = [replace(t, tip_angle=uc_acisi) if t.kind is ToolKind.DRILL else t for t in freze_takimlari()]
+    lib = ToolLibrary([*ts, kilavuz_takimi()])
+    p = plan(
+        ozellik(holes=[m8(depth=20.0, through=True)]),
+        stock=stok,
+        lib=lib,
+        options=MillOptions(alt_bosluk=alt_bosluk),
+    )
+    (dr,) = [o for o in p.ops if o.kind == "delik" and o.feature == "holes[0]"]
+    kl = [o for o in p.ops if o.kind == "kilavuz" and o.feature == "holes[0]"]
+    if kl:
+        assert kl[0].op.z >= dr.op.z - TOL
+    else:
+        assert any(u.feature == "holes[0]" for u in p.unplanned)
+
+
 # ---------------------------------------------------------------- K3 diş derinliği
 
 
-@AT1
 def test_K3_dis_derinligi_yetmiyor():
     """depth = 14 < 12 + 2.5 → dis_derinligi_yetmiyor, kılavuz op'u yok."""
     lib = lib_ile(kilavuz_takimi())
@@ -237,7 +268,6 @@ def test_K3_dis_derinligi_yetmiyor():
     assert kodlar(p) == [("holes[0]", "dis_derinligi_yetmiyor")]
 
 
-@AT1
 def test_K3_sinir_tam_esit():
     """depth = 14.5 = thread_depth + lead·P → kabul, z_tap = z_e − 14.5 (dibe kadar)."""
     lib = lib_ile(kilavuz_takimi())
@@ -250,7 +280,6 @@ def test_K3_sinir_tam_esit():
 # ---------------------------------------------------------------- K4 uygun takım yok
 
 
-@AT1
 @pytest.mark.parametrize(
     "takim",
     [
@@ -289,7 +318,6 @@ def test_K4_havsa_takimi_yok(takim):
 # ---------------------------------------------------------------- K5 sıra ve gruplama
 
 
-@AT1
 def test_K5_sira_ve_gruplama():
     """Havşalı M8 iki delik + düz Ø8: her delikte delik < havsa < kilavuz; aynı takımlı delikler tek op."""
     lib = lib_ile(havsa_takimi(), kilavuz_takimi())
@@ -311,7 +339,11 @@ def test_K5_sira_ve_gruplama():
     assert hv.op.z == pytest.approx(Z_E - 5.0, abs=TOL)
 
     for i in range(3):
-        sira = {o.kind: k for k, o in enumerate(p.ops) if i in delik_indisleri(o.feature)}
+        sira = {
+            o.kind: k
+            for k, o in enumerate(p.ops)
+            if o.feature.startswith("holes[") and i in delik_indisleri(o.feature)
+        }
         assert "delik" in sira
         if i < 2:
             assert sira["delik"] < sira["havsa"] < sira["kilavuz"]
@@ -359,7 +391,6 @@ def _ornek_ozellikleri(kaynak: str):
     return g.features, g.stok
 
 
-@AT1
 @pytest.mark.parametrize("kaynak", ["kopya", "ornek"])
 def test_K6_fanuc_gidis_donus_ve_simulasyon(kaynak):
     """Havşalı + M8 delikli blok: Fanuc post → read_program; havşa / kılavuz dipleri okunur;
@@ -369,7 +400,8 @@ def test_K6_fanuc_gidis_donus_ve_simulasyon(kaynak):
 
     features, stok = _ornek_ozellikleri(kaynak)
     lib = lib_ile(havsa_takimi(), kilavuz_takimi())
-    p = plan(features, stock=stok, lib=lib)
+    # ORNEK-FANUC-DIK devir sınırı 10000: plan devri buna göre kısılır (SPEC 14 n_max)
+    p = plan(features, stock=stok, lib=lib, options=MillOptions(n_max=10_000))
     hv = turden(p, "havsa")
     kl = turden(p, "kilavuz")
     assert len(hv) == 1 and len(kl) == 1
@@ -394,7 +426,11 @@ def test_K6_fanuc_gidis_donus_ve_simulasyon(kaynak):
         assert z_min == pytest.approx(o.op.z, abs=eps)
 
     sonuc = simulate(yollar, stok)
-    assert sonuc.collisions == []
+    # Örneğin cebi elle kurulmuş ([8, 12], üstü boş varsayılır, kutu stokta dolu): cep yolunun hızlı
+    # hareketleri stokta çarpışma sayılır; AT1'le ilgisizdir. Denetim delik, havşa ve kılavuz yollarında.
+    delik_takimlari = {o.tool_id for o in p.ops if o.kind in ("delik", "havsa", "kilavuz")}
+    assert {15, 16} <= delik_takimlari
+    assert [c for c in sonuc.collisions if yollar[c.op].tool.id in delik_takimlari] == []
 
 
 # ---------------------------------------------------------------- K7 değişmezlik
@@ -412,7 +448,6 @@ def test_K7_havsasiz_disiz_degismez():
     assert all(o.kind not in ("havsa", "kilavuz") for o in b.ops)
 
 
-@AT1
 def test_K7_kilavuz_cevrimi_yok_uretilmez():
     """§4: hiçbir durumda kilavuz_cevrimi_yok üretilmez (takım yok, hatve uymuyor, derinlik yetmiyor)."""
     durumlar = [

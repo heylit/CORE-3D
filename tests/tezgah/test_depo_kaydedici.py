@@ -17,6 +17,9 @@ import dataclasses
 
 import pytest
 
+# AT7 K1: [web] eki yokken toplama hatası olmasın; `tezgah.ekranlar` fastapi ister.
+pytest.importorskip("fastapi", reason="[web] kurulu değil (pip install -e .[web])")
+
 from cam.model import CamError
 from tests.tezgah import ornekler as o
 from tezgah import depo

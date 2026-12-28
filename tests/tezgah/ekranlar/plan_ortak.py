@@ -21,7 +21,7 @@ from cam.model import ToolLibrary
 
 PLAN = "/api/ekran/plan"
 
-# SPEC 29 §1: gerekçe ve not kodları (sabit küme)
+# SPEC 29 §1 + SPEC AT1 §4: gerekçe ve not kodları (sabit küme)
 GEREKCE_KODLARI = (
     "kesme_verisi_yok",
     "takim_yok",
@@ -29,7 +29,9 @@ GEREKCE_KODLARI = (
     "kesici_boy_yetmez",
     "ustten_erisilemez",
     "havsa_takimi_yok",
-    "kilavuz_cevrimi_yok",
+    "kilavuz_cevrimi_yok",  # SPEC AT1: artık üretilmez, geri uyum için kalır
+    "kilavuz_takimi_yok",  # SPEC AT1
+    "dis_derinligi_yetmiyor",  # SPEC AT1
     "baglama_carpismasi",
     "on_delik_yok",
     "genel_girinti",

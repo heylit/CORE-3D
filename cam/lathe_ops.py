@@ -237,23 +237,60 @@ def _first_hit(bnd: list[Segment], cx: float) -> float:
     raise CamError("Kaba paso sınırla kesişmiyor (sayısal hata)")
 
 
-def _passes_top(s: Arc) -> bool:
-    d = ((math.pi / 2 - s.a0) if s.ccw else (s.a0 - math.pi / 2)) % (2 * math.pi)
+def _passes(s: Arc, th: float) -> bool:
+    """Yay (z, x) düzleminde th açısındaki noktadan geçer mi (0 = +Z, π/2 = +X)."""
+    d = ((th - s.a0) if s.ccw else (s.a0 - th)) % (2 * math.pi)
     return d <= s.sweep
 
 
+def _passes_top(s: Arc) -> bool:
+    return _passes(s, math.pi / 2)
+
+
+AIR_TOL = 1e-6  # mm (SPEC AT6): stok içindeki kesme boyu bundan küçükse hareket havadadır
+
+
+def _seg_min(s: Segment, i: int) -> float:
+    """Parçanın i eksenindeki (0: z, 1: x) en küçük değeri."""
+    v = min(float(s.p0[i]), float(s.p1[i]))
+    if isinstance(s, Arc) and _passes(s, math.pi if i == 0 else 1.5 * math.pi):
+        v = min(v, float(s.c[i] - s.R))
+    return v
+
+
+def _in_air(fr: _Frame, s: Segment) -> bool:
+    """SPEC AT6: burun (merkez yolu s, yarıçap r) parça boyunca stoğa hiç girmiyor mu?
+
+    Dış çerçevede stok {z ≤ zmax, x ≤ X_s}; burun merkezi z ≥ zmax + r veya x ≥ X_s + r yarı düzlemlerinden
+    birinde kalırsa temas yoktur. Yarı düzlemler dışbükey olduğundan aynı parça G0 ile (doğru ya da eksen
+    eksen) geçildiğinde de stok dışında kalır.
+    """
+    return _seg_min(s, 0) >= fr.zmax + fr.r - AIR_TOL or _seg_min(s, 1) >= fr.Xs + fr.r - AIR_TOL
+
+
 def _contour(b: _Path, fr: _Frame, bnd: list[Segment]) -> None:
-    """Sınır boyunca kontur pasosu: ön düzlemden F → C0 girişi, +X çıkışı."""
+    """Sınır boyunca kontur pasosu: ön düzlemden F → C0 girişi, +X çıkışı; stok dışı parçalar G0 (AT6)."""
     c0 = bnd[0].p0
     fz = max(fr.zf, float(c0[0]))
     b.rapid(fz, b.pos[1])
     b.rapid(fz, c0[1])
-    b.line(*c0)
+    if _in_air(fr, bnd[0]):  # SPEC AT6: ilk parça stok dışında → giriş de G0
+        b.rapid(*c0)
+    else:
+        b.line(*c0)
     for s in bnd:
-        b.seg(s)
+        if _in_air(fr, s):
+            # torna yazıcısı çapraz G0 yazmaz: önce X, sonra Z; köşe de aynı yarı düzlemde kalır
+            b.rapid(b.pos[0], s.p1[1])
+            b.rapid(*s.p1)
+        else:
+            b.seg(s)
     end = b.pos.copy()
     if end[1] < fr.xs:
-        b.line(end[0], fr.xs)
+        if end[1] >= fr.Xs + fr.r - AIR_TOL:  # SPEC AT6: çıkış tamamen stok dışında
+            b.rapid(end[0], fr.xs)
+        else:
+            b.line(end[0], fr.xs)
 
 
 def _rough_frame(
@@ -282,7 +319,8 @@ def _rough_frame(
     for k in range(1, n):
         cx = fr.Xs - k * H / n + r
         z_end = _first_hit(bnd, cx)
-        if fr.zf - z_end <= TOL:
+        # SPEC AT6: stok içindeki kesme boyu (burun ön yüze z = zmax + r'de değer) ≤ tol ise paso havadadır
+        if min(fr.zf, fr.zmax + fr.r) - z_end <= AIR_TOL:
             continue
         b.rapid(fr.zf, b.pos[1])
         b.rapid(fr.zf, cx)

@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import sys
 import time
 import traceback
 from pathlib import Path
@@ -30,6 +31,12 @@ def _metin(e: BaseException) -> str:
 
 def _teknik(e: BaseException) -> str:
     return "\n".join(traceback.format_exception(e)[-TEKNIK_SATIR:])
+
+
+def geometri_hatasi_mi(e: BaseException | None) -> bool:
+    """`geometry.part.GeometryError` mı? Modül yüklenmediyse o hata atılmış olamaz; build123d yüklenmez."""
+    gp = sys.modules.get("geometry.part")
+    return gp is not None and isinstance(e, gp.GeometryError)
 
 
 def hata_karti(e: BaseException) -> dict:

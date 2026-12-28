@@ -23,6 +23,7 @@ from collections import OrderedDict
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from pathlib import Path
+from urllib.parse import unquote
 
 from fastapi import APIRouter, FastAPI, HTTPException, Request
 from fastapi.exception_handlers import http_exception_handler
@@ -38,7 +39,6 @@ from cam.model import CamError
 from core.model import ModelError
 from fileio.kurtarma import KurtarmaAyari
 from fileio.proje import Onbellek, Proje, ProjeError, kanonik, ozet
-from geometry.part import GeometryError
 from sketch.model import SketchError
 from tezgah.ekranlar import Ekran, ekranlar
 
@@ -52,7 +52,13 @@ VARSAYILAN_KLASOR = Path.home() / "3D-CORE projeleri"
 SECIMLER = ("kurtar", "yoksay", "ikisi")  # SPEC 54 §5 açılış seçenekleri
 
 # Kullanıcıya 422 olarak dönen çekirdek hataları (A3 hata işleyicisiyle aynı küme).
-CEKIRDEK_HATALARI = (ProjeError, CamError, ModelError, AssyError, GeometryError, SketchError, KeyError)
+# GeometryError ayrı tanınır (hata.geometri_hatasi_mi): geometry.part açılışta yüklenmez.
+CEKIRDEK_HATALARI = (ProjeError, CamError, ModelError, AssyError, SketchError, KeyError)
+
+
+def _cekirdek_mi(e: BaseException | None) -> bool:
+    return isinstance(e, CEKIRDEK_HATALARI) or hata.geometri_hatasi_mi(e)
+
 
 Etki = list[dict]
 
@@ -436,8 +442,10 @@ class Kabuk:
 
     def ac(self, yol: str | Path) -> None:
         with self._kilit:
-            P = Path(yol)
-            self._yukle(pj.ac(yol), str(yol))
+            P = Path(yol).expanduser()
+            if not P.is_absolute() and not P.exists():
+                P = VARSAYILAN_KLASOR / P  # kaydet() yalnız adı bu klasöre yazar
+            self._yukle(pj.ac(P), str(P))
             self._kaynak_ozet = hashlib.sha256(P.read_bytes()).hexdigest()
             self._kurtarma_oner(P)
 
@@ -467,8 +475,8 @@ class Kabuk:
             if p.suffix != pj.UZANTI:
                 raise ProjeError(f"proje dosyası {pj.UZANTI} uzantılı olmalı: {p.name}")
             if not p.is_absolute():
-                VARSAYILAN_KLASOR.mkdir(parents=True, exist_ok=True)
                 p = VARSAYILAN_KLASOR / p
+                p.parent.mkdir(parents=True, exist_ok=True)  # "klasor/ad.3dc" yazılabilsin
             pj.kaydet(self.proje, p)
             self._yol = str(hedef) if Path(str(hedef)).is_absolute() else str(p)
             self._kirli = False
@@ -697,7 +705,9 @@ def _router(app: FastAPI) -> APIRouter:
         k.son_hata_bolumu = None
         try:
             return f(k, *a)
-        except CEKIRDEK_HATALARI as e:
+        except Exception as e:
+            if not _cekirdek_mi(e):
+                raise
             return _hata(e, k)
 
     def yanit(k: Kabuk, etki: Etki) -> dict:
@@ -812,7 +822,8 @@ def kur(app: FastAPI) -> None:
         if not 200 <= yanit.status_code < 300:
             return yanit
         yol = istek.url.path
-        etiket = istek.headers.get(ETIKET_BASLIGI) or f"{istek.method} {yol}"
+        # Ön yüz etiketi URI kodlu yollar (başlıklar Latin-1 olmalı, etiket Türkçe).
+        etiket = unquote(istek.headers.get(ETIKET_BASLIGI, "")) or f"{istek.method} {yol}"
         ekran = None
         if yol.startswith("/api/ekran/"):
             ekran = yol.removeprefix("/api/ekran/").split("/", 1)[0] or None
@@ -820,7 +831,9 @@ def kur(app: FastAPI) -> None:
         k.son_hata_bolumu = None
         try:
             k.yakala(etiket, ekran)
-        except CEKIRDEK_HATALARI as e:
+        except Exception as e:
+            if not _cekirdek_mi(e):
+                raise
             return _hata(e, k)
         return yanit
 
@@ -831,9 +844,14 @@ def _hata_isleyicileri(app: FastAPI) -> None:
     async def cekirdek(istek: Request, e: Exception) -> JSONResponse:
         return _hata(e, _kabuk_al(app))
 
+    async def deger(istek: Request, e: Exception) -> JSONResponse:
+        if not hata.geometri_hatasi_mi(e):
+            raise e  # başka ValueError çekirdek hatası değildir: 500 + günlük (`ic`)
+        return await cekirdek(istek, e)
+
     async def http(istek: Request, e: StarletteHTTPException):
         neden = e.__context__
-        if e.status_code == 422 and isinstance(neden, CEKIRDEK_HATALARI):
+        if e.status_code == 422 and _cekirdek_mi(neden):
             govde = {"detail": e.detail, "hata": hata.hata_karti(neden)}
             return JSONResponse(govde, status_code=422, headers=getattr(e, "headers", None))
         return await http_exception_handler(istek, e)
@@ -849,6 +867,7 @@ def _hata_isleyicileri(app: FastAPI) -> None:
 
     for tur in CEKIRDEK_HATALARI:
         app.add_exception_handler(tur, cekirdek)
+    app.add_exception_handler(ValueError, deger)
     app.add_exception_handler(StarletteHTTPException, http)
     app.add_exception_handler(Exception, ic)
 

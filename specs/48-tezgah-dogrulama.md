@@ -171,7 +171,7 @@ def rapor_html(m: MachineProfile, kayitlar: Sequence[DogrulamaKaydi]) -> str
 ### Süreç (test değil; kullanıcı kabulü, Dalga 6 G1 kapısı)
 - [ ] S1 2 eksen torna `torna_2x`: beş basamak `gecti`, ölçüm raporu (`rapor_html`) kayıtlı.
 - [ ] S2 3+2 eksen freze `freze_3x` ve `freze_3arti2`: aynı.
-- [ ] S3–S6 4 eksen yatay freze, 5 eksen masa-masa freze, 5 eksen kafa-masa freze, Torna-freze: gerekli SPEC'ler (A2) `main`'e girdikçe aynı.
+- [ ] S3–S6 4 eksen yatay freze, 5 eksen masa-masa ve kafa-masa freze, torna-freze: gerekli SPEC'ler (A2) `main`'e girdikçe aynı.
 - Her tezgâhta `verified: true` işaretini kullanıcı koyar; Dalga 6 bitti sayılması için en az S1 ve S2 gerekir
   (öneri, açık soru 2).
 

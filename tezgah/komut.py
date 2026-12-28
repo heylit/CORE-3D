@@ -27,8 +27,6 @@ import math
 import re
 from dataclasses import dataclass, field
 
-from geometry.holes import THREADS_COARSE
-
 
 class KomutError(ValueError):
     """Çözülemeyen komut. oneriler: en yakın anahtar sözcükler; okumalar: iki anlamlılıkta olası okumalar."""
@@ -290,6 +288,8 @@ def _carpim(o: _Okuyucu, ad: str) -> tuple[float, float]:
 
 
 def _kilavuz(thread: str) -> float:
+    from geometry.holes import THREADS_COARSE  # build123d'yi yükler; açılış beklemesin
+
     m = re.fullmatch(rf"M(\d+)(?:x({_SAYI}))?", thread)
     if m.group(2) is None:
         if thread not in KILAVUZ or thread not in THREADS_COARSE:

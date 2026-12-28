@@ -4,8 +4,12 @@
 
 import * as THREE from "three";
 import { type Duzlem, isinDuzlemUv, type Nokta2, yakalamaOnerileri } from "../eskiz";
+import { degisiklikBildir } from "../api";
 import type { Kontrol, Nokta3 } from "../tipler";
 import "./model.css";
+import { DfmPaneli } from "./model_dfm";
+import { OLCU_ADI, TUR_ADI, adimPaneli, el, olcuListesi, olcuTurleri } from "./model_adim";
+import { OlcuTutamaklari } from "./model_surukle";
 import type { EkranModulu, Kabuk, Komut } from "./tip";
 
 const AD = "model";
@@ -16,25 +20,25 @@ const NOKTA_PX = 9; // sürükleme için noktaya tıklama eşiği
 
 // --------------------------------------------------------------------- sunucu biçimleri
 
-type Arac = "cizgi" | "daire" | "yay" | "olcu" | "ekstruzyon" | "delik" | null;
+type Arac = "cizgi" | "dikdortgen" | "daire" | "yay" | "olcu" | "sil" | "ekstruzyon" | "delik" | null;
 
-interface NoktaJ {
+export interface NoktaJ {
   x: number;
   y: number;
   fixed: boolean;
 }
-type OgeJ =
+export type OgeJ =
   | { tur: "line"; p0: string; p1: string; construction: boolean }
   | { tur: "circle"; center: string; r: number; construction: boolean }
   | { tur: "arc"; center: string; start: string; end: string; construction: boolean };
-interface KisitJ {
+export interface KisitJ {
   type: string;
   refs: string[];
   value: number | null;
   side: number;
   internal: boolean;
 }
-interface EskizJ {
+export interface EskizJ {
   sema: number;
   plane: Duzlem;
   points: Record<string, NoktaJ>;
@@ -49,24 +53,25 @@ interface Cozum {
   freedom: Record<string, number>;
   redundant: number[];
 }
-interface Adim {
+export interface Adim {
   kimlik: string;
   tur: string;
   [k: string]: unknown;
 }
-interface ModelJ {
+export interface ModelJ {
   sema: number;
   ad: string;
   parametreler: Record<string, string | number>;
   adimlar: Adim[];
 }
-interface AdimRaporu {
+export interface AdimRaporu {
   kimlik: string;
   tur: string;
   hata: string | null;
   dof: number | null;
+  dV: number | null;
 }
-interface Rapor {
+export interface Rapor {
   adimlar: AdimRaporu[];
   kontroller: Kontrol[];
   hata: { kimlik: string; hata: string; celiski: number[] } | null;
@@ -81,10 +86,16 @@ class Hata extends Error {
   }
 }
 
-async function istek<T>(yontem: string, yol: string, govde?: unknown, iptal?: AbortSignal): Promise<T> {
+async function istek<T>(
+  yontem: string,
+  yol: string,
+  govde?: unknown,
+  iptal?: AbortSignal,
+  basliklar: Record<string, string> = {},
+): Promise<T> {
   const r = await fetch(ON + yol, {
     method: yontem,
-    headers: govde === undefined ? undefined : { "Content-Type": "application/json" },
+    headers: govde === undefined ? basliklar : { "Content-Type": "application/json", ...basliklar },
     body: govde === undefined ? undefined : JSON.stringify(govde),
     signal: iptal,
   });
@@ -116,6 +127,14 @@ interface Surukle {
   ucta: AbortController | null;
 }
 
+/** Eskizin kendi geri al kaydı (proje geçmişine eskiz bitince tek kayıt girer). */
+interface EskizAni {
+  eskiz: EskizJ;
+  olculer: Record<string, string>;
+  cozum: Cozum | null;
+  dof: number;
+}
+
 const S = {
   hazir: false,
   model: null as ModelJ | null,
@@ -135,6 +154,13 @@ const S = {
   yayNoktalar: [] as string[],
   olcuOge: null as string | null,
   surukle: null as Surukle | null,
+  geri: [] as EskizAni[],
+  ileri: [] as EskizAni[],
+  duzenlenen: null as string | null, // düzenlenen eskiz adımının kimliği; null: yeni eskiz
+  yuzBekle: false, // "Yüzde eskiz": sıradaki tıklama bir yüz seçer
+  yuzler: new Int32Array(0), // ağdaki üçgen → yüz sırası
+  delikNoktalar: [] as string[],
+  ofset: "0", // yeni eskiz düzleminin ofseti, mm
   mesaj: null as string | null,
   sira: Promise.resolve() as Promise<unknown>,
 };
@@ -146,6 +172,9 @@ let grup: THREE.Group | null = null;
 const parcaG = new THREE.Group();
 const eskizG = new THREE.Group();
 let girdi: HTMLInputElement | null = null;
+let tutamaklar: OlcuTutamaklari | null = null; // SPEC 62
+let dfm: DfmPaneli | null = null;
+let kutu: HTMLElement | null = null; // girdi, ek alanlar ve Uygula
 
 function kabuk(): Kabuk {
   if (!K) throw new Error("model ekranı açık değil");
@@ -238,18 +267,17 @@ function eskizKamerasi(): void {
   const d = duzlem();
   const n = new THREE.Vector3(...d.normal);
   const y = new THREE.Vector3(...ydir(d));
-  const hedef = dunya([0, 0]);
-  const boy = Math.max(110, parcaBoyu() * 1.3);
+  const b = new THREE.Box3().setFromObject(parcaG);
+  if (S.eskiz && Object.keys(S.eskiz.entities).length)
+    for (const p of Object.values(S.eskiz.points)) b.expandByPoint(dunya([p.x, p.y]));
+  const hedef = b.isEmpty() ? dunya([0, 0]) : b.getCenter(new THREE.Vector3());
+  hedef.addScaledVector(n, -n.dot(hedef.clone().sub(dunya([0, 0])))); // gövde merkezinin düzlemdeki izi
+  const boy = Math.max(110, b.isEmpty() ? 0 : b.getSize(new THREE.Vector3()).length() * 1.3);
   const uzak = boy / (2 * Math.tan(THREE.MathUtils.degToRad(s.kamera.fov / 2)));
   s.kontrol.target.copy(hedef);
   s.kamera.position.copy(hedef).addScaledVector(n, uzak).addScaledVector(y, -uzak * 0.002);
   s.kontrol.update();
   s.ciz();
-}
-
-function parcaBoyu(): number {
-  const b = new THREE.Box3().setFromObject(parcaG);
-  return b.isEmpty() ? 0 : b.getSize(new THREE.Vector3()).length();
 }
 
 function parcayiCercevele(): void {
@@ -266,7 +294,7 @@ function parcayiCercevele(): void {
 
 function kontrolAyarla(): void {
   if (!K) return;
-  K.sahne.kontrol.enabled = S.eskiz === null && S.arac === null;
+  K.sahne.kontrol.enabled = S.eskiz === null;
 }
 
 // --------------------------------------------------------------------- 3B çizim
@@ -279,6 +307,8 @@ function agKur(veri: ArrayBuffer): void {
   const V = new Float32Array(veri.slice(ofs, ofs + n * 12));
   ofs += yuvarla(n * 12);
   const T = new Uint32Array(new Int32Array(veri.slice(ofs, ofs + m * 12)));
+  ofs += yuvarla(m * 12);
+  S.yuzler = new Int32Array(veri.slice(ofs, ofs + m * 4));
   parcaTemizle();
   const g = new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.BufferAttribute(V, 3));
@@ -311,7 +341,7 @@ function parcaTemizle(): void {
   S.agBayt = 0;
 }
 
-const RENK = { tam: 0xe4e8ec, eksik: 0x5cb8dc, fazla: 0xe3604d, nokta: 0xd6a54e };
+const RENK = { tam: 0xe4e8ec, eksik: 0x5cb8dc, fazla: 0xe3604d, nokta: 0xd6a54e, yardimci: 0x5d6875 };
 
 function eskizCiz(): void {
   for (const o of eskizG.children) {
@@ -327,10 +357,9 @@ function eskizCiz(): void {
   }
   for (const [id, o] of Object.entries(sk.entities)) {
     const P = ogeNoktalari(o).map((uv) => dunya(uv));
-    const renk = RENK[durum(id)];
     const cizgi = new THREE.Line(
       new THREE.BufferGeometry().setFromPoints(P),
-      new THREE.LineBasicMaterial({ color: renk, depthTest: false }),
+      new THREE.LineBasicMaterial({ color: o.construction ? RENK.yardimci : RENK[durum(id)], depthTest: false }),
     );
     cizgi.renderOrder = 10;
     eskizG.add(cizgi);
@@ -403,6 +432,7 @@ async function coz(aday: EskizJ, olculer: Record<string, string>): Promise<boole
   try {
     const c = await istek<Cozum>("POST", "eskiz/coz", { eskiz: aday, olculer, parametreler: parametreler() });
     uygula(aday, c);
+    aniYaz();
     S.eskiz = aday;
     S.olculer = olculer;
     S.cozum = c;
@@ -432,7 +462,59 @@ function yeniKimlik(on: string, var_: Record<string, unknown>): string {
   return `${on}${i}`;
 }
 
-function eskizBaslat(d: Duzlem, duzlemAdim: Record<string, unknown>): void {
+function aniYaz(): void {
+  if (!S.eskiz) return;
+  S.geri.push({ eskiz: S.eskiz, olculer: S.olculer, cozum: S.cozum, dof: S.dof });
+  S.ileri = [];
+}
+
+/** Çizilmekte olan eskizde bir adım geri / ileri; eskiz yoksa false (projenin geri alı çalışır). */
+function eskizGeriAl(yon: "geri" | "ileri"): boolean {
+  if (!S.eskiz) return false;
+  const kaynak = yon === "geri" ? S.geri : S.ileri;
+  const an = kaynak.pop();
+  if (!an) {
+    S.mesaj = yon === "geri" ? "Bu eskizde geri alınacak adım yok" : "Bu eskizde yinelenecek adım yok";
+    panelleriCiz();
+    return true;
+  }
+  (yon === "geri" ? S.ileri : S.geri).push({ eskiz: S.eskiz, olculer: S.olculer, cozum: S.cozum, dof: S.dof });
+  Object.assign(S, an);
+  S.celiski = null;
+  S.mesaj = null;
+  aracSec(S.arac); // yarım kalan çizgi / yay başlangıcı düşer
+  panelleriCiz();
+  return true;
+}
+
+/** Hiçbir öğenin ve kısıtın kullanmadığı serbest noktalar (yarım bırakılan çizimden kalır) silinir. */
+function yetimleriSil(sk: EskizJ, korunan: string[] = []): void {
+  const kullanilan = new Set([...korunan, ...sk.constraints.flatMap((c) => c.refs)]);
+  for (const o of Object.values(sk.entities)) {
+    if (o.tur === "line") [o.p0, o.p1].forEach((p) => kullanilan.add(p));
+    else [o.center, ...(o.tur === "arc" ? [o.start, o.end] : [])].forEach((p) => kullanilan.add(p));
+  }
+  for (const [id, p] of Object.entries(sk.points)) if (!p.fixed && !kullanilan.has(id)) delete sk.points[id];
+}
+
+const DUZLEMLER: Record<string, Duzlem> = {
+  XY: { origin: [0, 0, 0], normal: [0, 0, 1], xdir: [1, 0, 0] },
+  XZ: { origin: [0, 0, 0], normal: [0, -1, 0], xdir: [1, 0, 0] },
+  YZ: { origin: [0, 0, 0], normal: [1, 0, 0], xdir: [0, 1, 0] },
+};
+
+function anaDuzlemde(tur: string): void {
+  const ofset = Number(S.ofset.replace(",", "."));
+  if (S.ofset.trim() === "" || !Number.isFinite(ofset)) {
+    S.mesaj = "Düzlem ofseti bir sayı olmalı";
+    panelleriCiz();
+    return;
+  }
+  const d = DUZLEMLER[tur];
+  eskizBaslat({ ...d, origin: d.normal.map((n) => n * ofset) as Nokta3 }, { tur, ofset });
+}
+
+function eskizBaslat(d: Duzlem, duzlemAdim: Record<string, unknown>, arac: Arac = "cizgi"): void {
   S.eskiz = {
     sema: 1,
     plane: d,
@@ -442,18 +524,101 @@ function eskizBaslat(d: Duzlem, duzlemAdim: Record<string, unknown>): void {
   };
   S.olculer = {};
   S.duzlem = duzlemAdim;
+  S.duzenlenen = null;
+  eskizGirisi(arac);
+}
+
+function eskizGirisi(arac: Arac): void {
   S.cozum = null;
   S.dof = 0;
   S.celiski = null;
+  S.mesaj = null;
   S.cizgiBas = null;
-  aracSec("cizgi");
+  S.geri = [];
+  S.ileri = [];
+  S.yuzBekle = false;
+  aracSec(arac);
   eskizKamerasi();
   eskizCiz();
   panelleriCiz();
 }
 
+/** Tıklanan yüz: üçgenin yüz sırası ve değdiği dünya noktası. */
+function yuzBul(px: Nokta2): { yuz: number; nokta: THREE.Vector3 } | null {
+  const ag = parcaG.children[0];
+  if (!ag) return null;
+  const r = tuval().getBoundingClientRect();
+  const ndc = new THREE.Vector2(((px[0] - r.left) / r.width) * 2 - 1, -((px[1] - r.top) / r.height) * 2 + 1);
+  const ray = new THREE.Raycaster();
+  ray.setFromCamera(ndc, kabuk().sahne.kamera);
+  const v = ray.intersectObject(ag, false)[0];
+  return v?.faceIndex == null ? null : { yuz: S.yuzler[v.faceIndex], nokta: v.point };
+}
+
+type SegJ = { tur: "dogru"; p0: Nokta2; p1: Nokta2 } | { tur: "yay" };
+
+/** Düzlemsel yüzde eskiz: düz kenarlar sabit yardımcı çizgi olarak gelir (köşelerine yakalanır). */
+async function yuzdeBaslat(px: Nokta2, arac: Arac): Promise<Nokta2 | null> {
+  const v = yuzBul(px);
+  if (!v) return null;
+  const J = await istek<{ plane: Duzlem; outline: SegJ[][] }>("GET", `yuz/${v.yuz}?k=${S.k}`);
+  // Başlangıç dünya orijininin yüzdeki izi: eskiz koordinatları parça koordinatlarıyla aynı okunur.
+  const o = new THREE.Vector3(...J.plane.origin);
+  const n = new THREE.Vector3(...J.plane.normal);
+  const x = new THREE.Vector3(...J.plane.xdir);
+  const y = new THREE.Vector3(...ydir(J.plane));
+  const plane: Duzlem = { ...J.plane, origin: n.clone().multiplyScalar(o.dot(n)).toArray() as Nokta3 };
+  const [du, dv] = [o.dot(x), o.dot(y)];
+  eskizBaslat(plane, { tur: "yuz", adim: S.model!.adimlar[S.k - 1]?.kimlik ?? "", yuz: v.yuz, plane }, arac);
+  const sk = S.eskiz!;
+  const nokta = (p: Nokta2): string => {
+    const [u, w] = [p[0] + du, p[1] + dv];
+    const var_ = Object.entries(sk.points).find(([, q]) => Math.hypot(q.x - u, q.y - w) < 1e-7);
+    if (var_) return var_[0];
+    const id = yeniKimlik("k", sk.points);
+    sk.points[id] = { x: u, y: w, fixed: true };
+    return id;
+  };
+  for (const s of J.outline.flat()) {
+    if (s.tur !== "dogru") continue;
+    const [p0, p1] = [nokta(s.p0), nokta(s.p1)];
+    if (p0 !== p1) sk.entities[yeniKimlik("kenar", sk.entities)] = { tur: "line", p0, p1, construction: true };
+  }
+  eskizCiz();
+  panelleriCiz();
+  return [v.nokta.dot(x), v.nokta.dot(y)];
+}
+
+/** Var olan eskiz adımını düzenlemeye açar. */
+async function eskizDuzenle(i: number): Promise<void> {
+  const a = S.model!.adimlar[i];
+  await gecmiseGit(i);
+  const sk = kopya(a.eskiz as EskizJ);
+  S.duzlem = a.duzlem as Record<string, unknown>;
+  const d = DUZLEMLER[S.duzlem.tur as string];
+  const ofset = ofsetDegeri(S.duzlem.ofset);
+  if (d && ofset !== null) sk.plane = { ...d, origin: d.normal.map((n) => n * ofset) as Nokta3 };
+  S.eskiz = sk;
+  S.olculer = Object.fromEntries(Object.entries((a.olculer as Record<string, unknown>) ?? {}).map(([k, v]) => [k, String(v)]));
+  S.duzenlenen = a.kimlik;
+  eskizGirisi(null);
+  await coz(kopya(sk), { ...S.olculer });
+  S.geri = []; // açılıştaki çözüm geri alınacak adım değil
+  panelleriCiz();
+}
+
+/** Yalnız görünüm için: sayı ya da tek parametre adı; daha karmaşık ifadede saklanan düzlem kullanılır. */
+function ofsetDegeri(o: unknown): number | null {
+  const m = /^=\s*([A-Za-z_]\w*)$/.exec(String(o ?? 0));
+  const v = Number(m ? parametreler()[m[1]] : (o ?? 0));
+  return Number.isFinite(v) ? v : null;
+}
+
 function eskizBitir(): void {
   S.eskiz = null;
+  S.duzenlenen = null;
+  S.geri = [];
+  S.ileri = [];
   S.cozum = null;
   S.celiski = null;
   S.cizgiBas = null;
@@ -508,6 +673,50 @@ async function cizgiTik(px: Nokta2): Promise<void> {
   if (await coz(aday, { ...S.olculer })) S.cizgiBas = kapandi ? null : n.id;
 }
 
+/** İki köşeden dikdörtgen: dört çizgi, yatay / dikey kısıtlarla. */
+async function dikdortgenTik(px: Nokta2): Promise<void> {
+  const aday = kopya(S.eskiz!);
+  const bas = S.cizgiBas;
+  const n = noktaAl(aday, px);
+  if (!n) return;
+  if (bas === null) {
+    S.eskiz = aday;
+    S.cizgiBas = n.id;
+    eskizCiz();
+    return;
+  }
+  const [a, c] = [aday.points[bas], aday.points[n.id]];
+  if (n.id === bas || a.x === c.x || a.y === c.y) return;
+  const yeni = (x: number, y: number) => {
+    const id = yeniKimlik("p", aday.points);
+    aday.points[id] = { x, y, fixed: false };
+    return id;
+  };
+  const [b, d] = [yeni(c.x, a.y), yeni(a.x, c.y)];
+  [[bas, b], [b, n.id], [n.id, d], [d, bas]].forEach(([p0, p1], i) => {
+    const id = yeniKimlik("c", aday.entities);
+    aday.entities[id] = { tur: "line", p0, p1, construction: false };
+    aday.constraints.push(kisit(i % 2 ? "vertical" : "horizontal", [id]));
+  });
+  if (await coz(aday, { ...S.olculer })) S.cizgiBas = null;
+}
+
+/** Öğeyi, ona bağlı kısıtları ve boşta kalan noktaları siler. */
+async function ogeSil(id: string): Promise<void> {
+  const aday = kopya(S.eskiz!);
+  delete aday.entities[id];
+  const olculer: Record<string, string> = {};
+  const kalan: KisitJ[] = [];
+  aday.constraints.forEach((c, i) => {
+    if (c.refs.includes(id)) return;
+    if (S.olculer[String(i)] !== undefined) olculer[String(kalan.length)] = S.olculer[String(i)];
+    kalan.push(c);
+  });
+  aday.constraints = kalan;
+  yetimleriSil(aday);
+  await coz(aday, olculer);
+}
+
 async function daireTik(px: Nokta2): Promise<void> {
   const aday = kopya(S.eskiz!);
   if (S.cizgiBas === null) {
@@ -554,6 +763,7 @@ function kenaraUzaklik(p: Nokta2, a: Nokta2, b: Nokta2): number {
 function ogeBul(px: Nokta2): string | null {
   let en: { id: string; d: number } | null = null;
   for (const [id, o] of Object.entries(S.eskiz!.entities)) {
+    if (o.construction) continue; // yüzün sabit kenarları seçilmez
     const P = ogeNoktalari(o).map(ekranPx);
     for (let i = 0; i + 1 < P.length; i++) {
       const d = kenaraUzaklik(px, P[i], P[i + 1]);
@@ -563,23 +773,28 @@ function ogeBul(px: Nokta2): string | null {
   return en?.id ?? null;
 }
 
-function girdiGoster(px: Nokta2 | null, ipucu: string, deger = ""): void {
+function girdiGoster(px: Nokta2 | null, ipucu: string, deger = "", ek: HTMLElement[] = []): void {
   const g = girdi!;
+  const kap = kutu!;
   const r = $("#sahneKap").getBoundingClientRect();
   const [x, y] = px ?? [r.left + r.width / 2, r.top + r.height / 2];
-  g.style.left = `${Math.min(Math.max(x - r.left + 14, 8), Math.max(r.width - 150, 8))}px`;
-  g.style.top = `${Math.min(Math.max(y - r.top - 14, 8), Math.max(r.height - 40, 8))}px`;
-  g.placeholder = ipucu;
+  kap.querySelector(".m-kutu-baslik")!.textContent = ipucu;
+  kap.querySelector(".m-kutu-ek")!.replaceChildren(...ek);
   g.setAttribute("aria-label", ipucu);
   g.value = deger;
   g.hidden = false;
+  kap.hidden = false;
+  kap.style.left = `${Math.min(Math.max(x - r.left + 14, 8), Math.max(r.width - kap.offsetWidth - 8, 8))}px`;
+  kap.style.top = `${Math.min(Math.max(y - r.top + 14, 8), Math.max(r.height - kap.offsetHeight - 8, 8))}px`;
   g.focus();
+  g.select();
 }
 
 function girdiGizle(): void {
-  if (!girdi || girdi.hidden) return;
-  girdi.hidden = true;
+  if (!girdi || !kutu || kutu.hidden) return;
   girdi.blur();
+  girdi.hidden = true;
+  kutu.hidden = true;
 }
 
 function olcuTik(px: Nokta2): void {
@@ -587,16 +802,29 @@ function olcuTik(px: Nokta2): void {
   if (!id) return;
   S.olcuOge = id;
   const o = S.eskiz!.entities[id];
-  girdiGoster(px, o.tur === "line" ? "Boy (sayı ya da =ifade)" : "Yarıçap (sayı ya da =ifade)");
+  const i = olcuBul(id);
+  const deger = i < 0 ? "" : (S.olculer[String(i)] ?? String(S.eskiz!.constraints[i].value ?? ""));
+  girdiGoster(px, i < 0 ? (o.tur === "line" ? "Boy" : "Çap") : OLCU_ADI[S.eskiz!.constraints[i].type], deger);
+}
+
+/** Öğenin var olan boy / yarıçap / çap ölçüsünün sırası; yoksa −1. */
+function olcuBul(id: string): number {
+  return S.eskiz!.constraints.findIndex((c) => ["length", "radius", "diameter"].includes(c.type) && c.refs[0] === id);
 }
 
 async function olcuUygula(id: string, metin: string): Promise<void> {
   if (!S.eskiz?.entities[id]) return;
+  const var_ = olcuBul(id);
+  if (var_ >= 0) return olcuYaz(var_, metin);
   const aday = kopya(S.eskiz);
   const o = aday.entities[id];
-  aday.constraints.push(kisit(o.tur === "line" ? "length" : "radius", [id], 1)); // değer olculer'den
+  aday.constraints.push(kisit(o.tur === "line" ? "length" : "diameter", [id], 1)); // değer olculer'den
   const olculer = { ...S.olculer, [String(aday.constraints.length - 1)]: metin };
   await coz(aday, olculer);
+}
+
+async function olcuYaz(i: number, metin: string): Promise<void> {
+  await coz(kopya(S.eskiz!), { ...S.olculer, [String(i)]: metin });
 }
 
 /** Çelişki kartında bir kısıt kaldırılır; ölçü sıraları kayar. */
@@ -643,6 +871,10 @@ async function surukleGonder(s: Surukle, son: boolean): Promise<void> {
     if (S.surukle !== s && !son) return;
     const sk = kopya(s.taban);
     uygula(sk, c);
+    if (son) {
+      S.geri.push({ eskiz: s.taban, olculer: S.olculer, cozum: S.cozum, dof: S.dof });
+      S.ileri = [];
+    }
     S.eskiz = sk;
     S.cozum = c;
     S.dof = c.dof;
@@ -658,14 +890,44 @@ async function surukleGonder(s: Surukle, son: boolean): Promise<void> {
 
 // --------------------------------------------------------------------- model, geçmiş, ekstrüzyon
 
-async function modelYaz(m: ModelJ, k?: number): Promise<void> {
-  const J = await istek<{ rapor: Rapor; hacim: number | null }>("PUT", "", m);
+/**
+ * Modeli kaydeder (projede tek geri al kaydı, adı `etiket`). Çalışan bir modeli kurulamaz hale getiren
+ * değişiklik sunucuda reddedilir: model ve eskiz olduğu gibi kalır, nedeni yazılır.
+ */
+async function modelYaz(m: ModelJ, etiket: string, k: number | (() => number) = m.adimlar.length): Promise<void> {
+  const basliklar: Record<string, string> = { "X-Tezgah-Etiket": encodeURIComponent(`Model: ${etiket}`) };
+  if (S.rapor?.hata === null) basliklar["X-Tezgah-Kati"] = "1";
+  const J = await istek<{ rapor: Rapor; hacim: number | null }>("PUT", "", m, undefined, basliklar);
+  degisiklikBildir(`Model: ${etiket}`);
+  await goster(m, J, typeof k === "number" ? k : k());
+}
+
+async function goster(m: ModelJ, J: { rapor: Rapor; hacim: number | null }, k = m.adimlar.length): Promise<void> {
   S.model = m;
   S.rapor = J.rapor;
   S.hacim = J.hacim;
-  S.k = k ?? m.adimlar.length;
+  S.k = Math.min(k, m.adimlar.length);
+  S.mesaj = null;
+  tutamaklar?.bosalt();
   await agYukle();
+  await tutamakYukle();
   panelleriCiz();
+  void dfm?.degisti(S.hacim !== null);
+}
+
+/** SPEC 62: seçili adımın sahnedeki ölçü tutamakları. Alınamaması modeli göstermeyi engellemez. */
+async function tutamakYukle(): Promise<void> {
+  const kurulur = S.rapor !== null && S.rapor.adimlar.length >= S.k && S.rapor.adimlar.slice(0, S.k).every((a) => a.hata === null);
+  await tutamaklar?.yukle(S.model!.ad, S.k, kurulur).catch(hataYaz);
+}
+
+/** Sunucudaki modeli ekrana getirir; projeyi değiştirmez. */
+async function modelCek(k?: number): Promise<void> {
+  const [m, J] = await Promise.all([
+    istek<ModelJ>("GET", ""),
+    istek<{ rapor: Rapor; hacim: number | null }>("GET", "rapor"),
+  ]);
+  if (K) await goster(m, J, k);
 }
 
 /** İlk k adımda katı var mı (yalnız eskizse ağ istenmez). */
@@ -675,14 +937,18 @@ function katiVar(k: number): boolean {
   return m.adimlar.slice(0, k).some((a, i) => a.tur === "ekstruzyon" && !(r && r.adimlar[i]?.hata));
 }
 
-async function agYukle(): Promise<void> {
+async function agYukle(gecerli: () => boolean = () => true): Promise<void> {
   if (!S.model) return;
   if (!katiVar(S.k)) {
     parcaTemizle();
     K?.sahne.ciz();
     return;
   }
-  const veri = await (await fetch(`${ON}ag?k=${S.k}`)).arrayBuffer();
+  const k = S.k;
+  const y = await fetch(`${ON}ag?k=${k}`);
+  if (!y.ok) throw new Hata(y.status, (await y.json().catch(() => ({}))).detail ?? `${y.status}`);
+  const veri = await y.arrayBuffer();
+  if (k !== S.k || !gecerli()) return; // bu arada geçmişte başka yere gidildi
   if (!K) return;
   agKur(veri);
   K.sahne.ciz();
@@ -691,47 +957,132 @@ async function agYukle(): Promise<void> {
 async function gecmiseGit(k: number): Promise<void> {
   if (!S.model) return;
   S.k = Math.max(0, Math.min(S.model.adimlar.length, k));
+  tutamaklar?.bosalt();
   panelleriCiz();
   await agYukle();
+  await tutamakYukle();
 }
 
-async function ekstruzyonUygula(metin: string): Promise<void> {
-  const m = S.model;
-  const sk = S.eskiz;
-  if (!m || !sk) {
-    S.mesaj = "Ekstrüzyon için önce bir eskiz çiz (XY'de yeni eskiz)";
+/** Etkin eskizi adım listesine koyar (yeniyse geçmişteki konuma ekler, düzenleniyorsa yerine yazar). */
+function eskizliAdimlar(): { adimlar: Adim[]; eskizId: string; konum: number } | null {
+  const m = S.model!;
+  if (!S.eskiz) {
+    const son = m.adimlar[S.k - 1]; // seçili adım henüz kullanılmamış eskizse o
+    return son?.tur === "eskiz" ? { adimlar: [...m.adimlar], eskizId: son.kimlik, konum: S.k } : null;
+  }
+  const sk = kopya(S.eskiz);
+  yetimleriSil(sk, S.delikNoktalar);
+  if (S.duzenlenen !== null) {
+    const i = m.adimlar.findIndex((a) => a.kimlik === S.duzenlenen);
+    const adimlar = m.adimlar.map((a, j) => (j === i ? { ...a, eskiz: sk, olculer: S.olculer } : a));
+    return { adimlar, eskizId: S.duzenlenen, konum: i + 1 };
+  }
+  const eskizId = adimKimligi("eskiz");
+  const adim: Adim = { kimlik: eskizId, tur: "eskiz", duzlem: S.duzlem, eskiz: sk, olculer: S.olculer };
+  return { adimlar: [...m.adimlar.slice(0, S.k), adim, ...m.adimlar.slice(S.k)], eskizId, konum: S.k + 1 };
+}
+
+function adimKimligi(on: string): string {
+  return yeniKimlik(on, Object.fromEntries(S.model!.adimlar.map((a) => [a.kimlik, 1])));
+}
+
+/** Eskizi (varsa) ve ondan doğan adımı ekler; sunucu reddederse eskiz açık kalır. */
+async function adimEkle(adim: (eskizId: string) => Adim, etiket: string): Promise<void> {
+  const e = eskizliAdimlar();
+  if (!e) {
+    S.mesaj = "Önce bir eskiz çizin ya da geçmişten bir eskiz seçin";
     panelleriCiz();
     return;
   }
-  const adimlar = m.adimlar.slice(0, S.k);
-  const eskizId = yeniKimlik("eskiz", Object.fromEntries(adimlar.map((a) => [a.kimlik, 1])));
-  const kesme = metin.trim().startsWith("-");
+  const adimlar = [...e.adimlar.slice(0, e.konum), adim(e.eskizId), ...e.adimlar.slice(e.konum)];
+  const eskizVardi = S.eskiz !== null;
+  await modelYaz({ ...S.model!, adimlar }, etiket, e.konum + 1);
+  if (eskizVardi) eskizBitir();
+}
+
+interface EkstruzyonSecimi {
+  islem: string;
+  yon: string;
+  bitis: string;
+}
+
+async function ekstruzyonUygula(metin: string, secim: EkstruzyonSecimi): Promise<void> {
+  const eksi = metin.trim().startsWith("-"); // "-5": kesim
   const katili = katiVar(S.k);
-  const yeni: ModelJ = {
-    ...m,
-    adimlar: [
-      ...adimlar,
-      { kimlik: eskizId, tur: "eskiz", duzlem: S.duzlem, eskiz: sk, olculer: S.olculer },
-      {
-        kimlik: yeniKimlik("govde", Object.fromEntries(adimlar.map((a) => [a.kimlik, 1]))),
-        tur: "ekstruzyon",
-        eskiz: eskizId,
-        bolgeler: "hepsi",
-        mesafe: kesme ? metin.trim().slice(1) : metin.trim(),
-        yon: "ileri",
-        islem: !katili ? "yeni" : kesme ? "kes" : "ekle",
-        bitis: "mesafe",
-      },
-    ],
-  };
-  await modelYaz(yeni);
+  const islem = !katili ? "yeni" : eksi ? "kes" : secim.islem;
+  await adimEkle(
+    (eskiz) => ({
+      kimlik: adimKimligi(islem === "kes" ? "kesim" : "govde"),
+      tur: "ekstruzyon",
+      eskiz,
+      bolgeler: "hepsi",
+      mesafe: (eksi ? metin.trim().slice(1) : metin.trim()) || "1",
+      yon: secim.yon,
+      islem,
+      bitis: islem === "kes" ? secim.bitis : "mesafe",
+    }),
+    islem === "kes" ? "kesim" : "ekstrüzyon",
+  );
+}
+
+async function delikUygula(cap: string, derinlik: string, noktalar: string[]): Promise<void> {
+  if (!noktalar.length) return;
+  S.delikNoktalar = noktalar;
+  try {
+    await adimEkle(
+    (eskiz) => ({
+      kimlik: adimKimligi("delik"),
+      tur: "delik",
+      eskiz,
+      noktalar,
+      cesit: "duz",
+      d: cap,
+      derinlik: derinlik.trim() || null,
+    }),
+      `delik Ø${cap}`,
+    );
+  } catch (e) {
+    aracSec(null); // reddedilen deliğin merkezleri eskizde kalmasın
+    throw e;
+  }
+  S.delikNoktalar = [];
+}
+
+/** Eskizi katı işlemi olmadan geçmişe yazar. */
+async function eskizKaydet(): Promise<void> {
+  const e = eskizliAdimlar();
+  if (!e || !S.eskiz) return;
+  const duzenleme = S.duzenlenen !== null;
+  await modelYaz({ ...S.model!, adimlar: e.adimlar }, duzenleme ? `${e.eskizId} düzenlendi` : "eskiz", duzenleme ? undefined : e.konum);
   eskizBitir();
 }
 
-async function parametreDegistir(ad: string, deger: string): Promise<void> {
+async function adimDegistir(i: number, a: Adim): Promise<void> {
+  const m = S.model!;
+  await modelYaz({ ...m, adimlar: m.adimlar.map((x, j) => (j === i ? a : x)) }, `${a.kimlik} değişti`, S.k);
+}
+
+/** Adımı ve (eskizse) ona dayanan adımları siler. */
+async function adimSil(i: number): Promise<void> {
+  const m = S.model!;
+  const kimlik = m.adimlar[i].kimlik;
+  const adimlar = m.adimlar.filter((a, j) => j !== i && a.eskiz !== kimlik);
+  await modelYaz({ ...m, adimlar }, `${kimlik} silindi`);
+}
+
+async function parametreYaz(ad: string, deger: string | null): Promise<void> {
   const m = S.model;
   if (!m) return;
-  await modelYaz({ ...m, parametreler: { ...m.parametreler, [ad]: deger } }, undefined);
+  const P = { ...m.parametreler };
+  if (deger === null) delete P[ad];
+  else P[ad] = deger;
+  await modelYaz({ ...m, parametreler: P }, deger === null ? `${ad} silindi` : `${ad} = ${deger}`, S.k);
+}
+
+async function bosModel(): Promise<void> {
+  if (S.eskiz) eskizBitir();
+  await modelYaz({ sema: 1, ad: "yeni-parca", parametreler: {}, adimlar: [] }, "boş model");
+  eskizKamerasi();
 }
 
 async function tezgahaGonder(): Promise<void> {
@@ -743,48 +1094,162 @@ async function tezgahaGonder(): Promise<void> {
 
 const ARAC_TUSLARI: Record<string, Exclude<Arac, null>> = {
   l: "cizgi",
+  r: "dikdortgen",
   c: "daire",
   a: "yay",
   d: "olcu",
+  x: "sil",
   e: "ekstruzyon",
   h: "delik",
 };
+/** Yalnız eskiz açıkken işe yarayan araçlar. */
+const ESKIZ_ARACLARI = new Set<Arac>(["cizgi", "dikdortgen", "daire", "yay", "olcu", "sil"]);
+
+const ARAC_IPUCU: Record<Exclude<Arac, null>, string> = {
+  cizgi: "Başlangıcı ve uçları tıklayın; ilk noktaya dönünce kapanır",
+  dikdortgen: "Karşılıklı iki köşeyi tıklayın",
+  daire: "Merkezi, sonra çemberi tıklayın",
+  yay: "Merkez, başlangıç, bitiş (saat yönünün tersine)",
+  olcu: "Ölçülecek çizgiyi ya da daireyi tıklayın",
+  sil: "Silinecek öğeyi tıklayın",
+  ekstruzyon: "Eskizi katıya çevirin ya da gövdeden kesin",
+  delik: "Delik merkezlerini tıklayın",
+};
+
 const ARAC_ADI: Record<Exclude<Arac, null>, string> = {
   cizgi: "Çizgi (L)",
+  dikdortgen: "Dikdörtgen (R)",
   daire: "Daire (C)",
   yay: "Yay (A)",
   olcu: "Ölçü (D)",
+  sil: "Öğe sil (X)",
   ekstruzyon: "Ekstrüzyon (E)",
   delik: "Delik (H)",
 };
 
-function aracSec(a: Arac): void {
+/** `koru`: kutudaki değerler uygulanıyor, seçilen delik merkezleri silinmez. */
+function aracSec(a: Arac, koru = false): void {
+  if (!koru) for (const id of S.delikNoktalar) delete S.eskiz?.points[id];
   S.arac = a;
   S.cizgiBas = null;
   S.yayNoktalar = [];
   S.olcuOge = null;
+  S.delikNoktalar = [];
+  S.yuzBekle = false;
+  if (S.eskiz) yetimleriSil(S.eskiz);
   girdiGizle();
-  if (a === "ekstruzyon") girdiGoster(null, "Mesafe (sayı ya da =ifade; − kesim)");
+  if (a === "ekstruzyon" && (S.eskiz || S.model?.adimlar[S.k - 1]?.tur === "eskiz")) ekstruzyonKutusu();
   kontrolAyarla();
   if (K) {
     tuval().style.cursor = a === null ? "" : "crosshair";
     eskizCiz();
     araclariCiz();
+    hudCiz();
   }
+}
+
+/** Etiketli açılır liste; `ad` alanı kutuUygula'da okunur. */
+function secenekli(etiket: string, ad: string, secenekler: [string, string][]): HTMLLabelElement {
+  const l = el("label", "m-alan");
+  const s = el("select");
+  s.name = ad;
+  for (const [v, m] of secenekler) {
+    const o = el("option", undefined, m);
+    o.value = v;
+    s.append(o);
+  }
+  l.append(el("span", undefined, etiket), s);
+  return l;
+}
+
+function ekstruzyonKutusu(): void {
+  const ek: HTMLElement[] = [];
+  if (katiVar(S.k)) {
+    const islem = secenekli("İşlem", "islem", [["ekle", "Gövdeye ekle"], ["kes", "Gövdeden kes"]]);
+    const bitis = secenekli("Bitiş", "bitis", [["mesafe", "Mesafe kadar"], ["boydan_boya", "Boydan boya"]]);
+    const yon = secenekli("Yön", "yon", [["ileri", "İleri"], ["geri", "Geri"], ["simetrik", "İki yana eşit"]]);
+    const uyumla = () => {
+      const kes = islem.querySelector("select")!.value === "kes";
+      bitis.hidden = !kes;
+      const simetrik = yon.querySelector<HTMLOptionElement>('option[value="simetrik"]')!;
+      simetrik.disabled = kes; // kesimde simetrik yön yok
+      if (kes && simetrik.selected) yon.querySelector("select")!.value = "ileri";
+      girdi!.disabled = kes && bitis.querySelector("select")!.value === "boydan_boya";
+    };
+    islem.addEventListener("change", uyumla);
+    bitis.addEventListener("change", uyumla);
+    ek.push(islem, bitis, yon);
+    girdiGoster(null, "Mesafe", "", ek);
+    uyumla();
+    return;
+  }
+  ek.push(secenekli("Yön", "yon", [["ileri", "İleri"], ["geri", "Geri"], ["simetrik", "İki yana eşit"]]));
+  girdiGoster(null, "Mesafe", "", ek);
+}
+
+/** Delik kutusu: çap (girdi), derinlik ve merkezlerin koordinatları. */
+function delikKutusu(px: Nokta2 | null): void {
+  const eski = kutu!.hidden ? null : { cap: girdi!.value, derinlik: kutuAlani("derinlik") };
+  const derin = el("label", "m-alan");
+  const g = el("input");
+  g.name = "derinlik";
+  g.placeholder = "boydan boya";
+  g.value = eski?.derinlik ?? "";
+  derin.append(el("span", undefined, "Derinlik"), g);
+  const merkezler = S.delikNoktalar.map((id, i) => {
+    const satir = el("div", "m-alan");
+    satir.append(el("span", undefined, `Merkez ${i + 1}`));
+    for (const eksen of ["x", "y"] as const) {
+      const c = el("input");
+      c.type = "number";
+      c.step = "any";
+      c.value = String(Number(S.eskiz!.points[id][eksen].toFixed(3)));
+      c.setAttribute("aria-label", `Merkez ${i + 1} ${eksen}`);
+      c.addEventListener("input", () => {
+        if (!Number.isFinite(c.valueAsNumber)) return;
+        S.eskiz!.points[id][eksen] = c.valueAsNumber;
+        eskizCiz();
+      });
+      satir.append(c);
+    }
+    return satir;
+  });
+  girdiGoster(px, "Çap", eski?.cap ?? "", [derin, ...merkezler]);
+}
+
+function kutuAlani(ad: string): string {
+  return kutu?.querySelector<HTMLInputElement | HTMLSelectElement>(`[name="${ad}"]`)?.value ?? "";
+}
+
+async function delikTik(px: Nokta2): Promise<void> {
+  let uv: Nokta2 | null;
+  if (!S.eskiz) {
+    uv = await yuzdeBaslat(px, "delik");
+    if (!uv) return;
+  } else uv = pxUv(px[0], px[1]);
+  if (!uv) return;
+  const sk = S.eskiz!;
+  const cak = uclar().find((u) => Math.hypot(u.px[0] - px[0], u.px[1] - px[1]) <= NOKTA_PX && S.delikNoktalar.includes(u.kimlik));
+  if (cak) {
+    // seçili merkeze yeniden tıklamak onu kaldırır
+    S.delikNoktalar = S.delikNoktalar.filter((k) => k !== cak.kimlik);
+    delete sk.points[cak.kimlik];
+  } else {
+    const id = yeniKimlik("d", sk.points);
+    sk.points[id] = { x: Number(uv[0].toFixed(3)), y: Number(uv[1].toFixed(3)), fixed: true };
+    S.delikNoktalar.push(id);
+  }
+  eskizCiz();
+  if (S.delikNoktalar.length) delikKutusu(ekranPx(uv));
+  else girdiGizle();
 }
 
 function tus(e: KeyboardEvent): void {
   const hedef = e.target as HTMLElement;
   const yaziyor = hedef.matches?.("input, textarea, select") || hedef.isContentEditable;
-  if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "z") {
-    if (yaziyor || S.eskiz) return;
-    e.preventDefault();
-    void gecmiseGit(S.k + (e.shiftKey ? 1 : -1));
-    return;
-  }
   if (e.ctrlKey || e.metaKey || e.altKey || yaziyor) return;
   if (e.key === "Escape") {
-    if (S.arac !== null) aracSec(null);
+    if (S.arac !== null || S.yuzBekle) aracSec(null);
     else if (S.celiski) {
       S.celiski = null;
       panelleriCiz();
@@ -798,16 +1263,33 @@ function tus(e: KeyboardEvent): void {
   }
 }
 
+/** Yüz seçimi beklenirken görünümü döndürmek tıklama sayılmaz. */
+let basilanPx: Nokta2 | null = null;
+
 function tik(e: MouseEvent): void {
-  if (!S.eskiz || S.arac === null || e.button !== 0) return;
+  if (e.button !== 0) return;
   const px: Nokta2 = [e.clientX, e.clientY];
+  const kaydi = basilanPx !== null && Math.hypot(px[0] - basilanPx[0], px[1] - basilanPx[1]) > 4;
+  if (!S.eskiz) {
+    if (kaydi) return;
+    if (S.yuzBekle) void sirala(() => yuzdeBaslat(px, "cizgi")).catch(hataYaz);
+    else if (S.arac === "delik") void sirala(() => delikTik(px)).catch(hataYaz);
+    return;
+  }
   if (S.arac === "cizgi") void sirala(() => cizgiTik(px));
+  else if (S.arac === "dikdortgen") void sirala(() => dikdortgenTik(px));
   else if (S.arac === "daire") void sirala(() => daireTik(px));
   else if (S.arac === "yay") void sirala(() => yayTik(px));
   else if (S.arac === "olcu") olcuTik(px);
+  else if (S.arac === "delik") void sirala(() => delikTik(px)).catch(hataYaz);
+  else if (S.arac === "sil") {
+    const id = ogeBul(px);
+    if (id) void sirala(() => ogeSil(id));
+  }
 }
 
 function basili(e: PointerEvent): void {
+  basilanPx = [e.clientX, e.clientY];
   if (!S.eskiz || S.arac !== null || e.button !== 0) return;
   const id = noktaBul([e.clientX, e.clientY]);
   if (!id) return;
@@ -841,27 +1323,31 @@ function girdiTus(e: KeyboardEvent): void {
     aracSec(null);
     return;
   }
-  if (e.key !== "Enter") return;
+  if (e.key !== "Enter" || (e.target as HTMLElement).matches("select, button")) return;
   e.preventDefault();
+  kutuUygula();
+}
+
+/** Kutudaki değerleri etkin araca uygular (Enter ya da Uygula). */
+function kutuUygula(): void {
   const metin = girdi!.value.trim();
-  if (!metin) return;
   const a = S.arac;
+  const secim = { islem: kutuAlani("islem") || "ekle", yon: kutuAlani("yon") || "ileri", bitis: kutuAlani("bitis") || "mesafe" };
+  const boydan = a === "ekstruzyon" && secim.islem === "kes" && secim.bitis === "boydan_boya";
+  if (!metin && !boydan) {
+    girdi!.focus();
+    return;
+  }
   const oge = S.olcuOge;
-  girdiGizle();
-  aracSec(null);
-  if (a === "olcu" && oge) {
-    void sirala(() => olcuUygula(oge, metin)).catch(hataYaz);
-  } else if (a === "ekstruzyon") void sirala(() => ekstruzyonUygula(metin)).catch(hataYaz);
+  const derinlik = kutuAlani("derinlik");
+  const noktalar = [...S.delikNoktalar];
+  aracSec(null, true);
+  if (a === "olcu" && oge) void sirala(() => olcuUygula(oge, metin)).catch(hataYaz);
+  else if (a === "ekstruzyon") void sirala(() => ekstruzyonUygula(metin, secim)).catch(hataYaz);
+  else if (a === "delik") void sirala(() => delikUygula(metin, derinlik, noktalar)).catch(hataYaz);
 }
 
 // --------------------------------------------------------------------- paneller
-
-function el<T extends keyof HTMLElementTagNameMap>(etiket: T, sinif?: string, metin?: string): HTMLElementTagNameMap[T] {
-  const e = document.createElement(etiket);
-  if (sinif) e.className = sinif;
-  if (metin !== undefined) e.textContent = metin;
-  return e;
-}
 
 function sayiYaz(x: number): string {
   return x.toLocaleString("tr-TR", { maximumFractionDigits: 1 });
@@ -874,71 +1360,173 @@ function araclariCiz(): void {
     ...Object.entries(ARAC_ADI).map(([a, ad]) => {
       const b = el("button", "m-arac", ad);
       b.type = "button";
+      b.title = ARAC_IPUCU[a as Exclude<Arac, null>];
+      const kapali = !S.eskiz && ESKIZ_ARACLARI.has(a as Arac);
+      b.setAttribute("aria-disabled", String(kapali));
       b.setAttribute("aria-pressed", String(S.arac === a));
-      b.addEventListener("click", () => aracSec(S.arac === a ? null : (a as Arac)));
+      b.addEventListener("click", () => {
+        if (!kapali) aracSec(S.arac === a ? null : (a as Arac));
+        else {
+          S.mesaj = "Bu araç eskiz içindir: önce XY, XZ, YZ ya da Yüzde ile yeni eskiz açın";
+          mufettisCiz();
+        }
+      });
       return b;
     }),
   );
 }
 
-function solCiz(): void {
-  const sol = alanSol;
-  const m = S.model;
-  if (!sol || !m) return;
-  const kap = el("div", "m-sol");
+function dugme(metin: string, f: () => void, sinif = "m-dugme"): HTMLButtonElement {
+  const b = el("button", sinif, metin);
+  b.type = "button";
+  b.addEventListener("click", f);
+  return b;
+}
 
-  const bas = el("div", "m-baslik");
-  bas.append(el("b", undefined, m.ad), el("span", undefined, `${m.adimlar.length} adım`));
-  kap.append(bas);
+/** İki tıklamalı düğme: ilk tıklama sorar, ikincisi yapar. */
+function onayli(metin: string, soru: string, f: () => void): HTMLButtonElement {
+  const b = dugme(metin, () => {
+    if (b.dataset.onay) f();
+    else {
+      b.dataset.onay = "1";
+      b.textContent = soru;
+    }
+  });
+  b.addEventListener("blur", () => {
+    delete b.dataset.onay;
+    b.textContent = metin;
+  });
+  return b;
+}
 
-  const eylem = el("div", "m-eylem");
-  const xy = el("button", "m-dugme", "XY'de yeni eskiz");
-  xy.type = "button";
-  xy.dataset.testid = "duzlem-xy";
-  xy.addEventListener("click", () => eskizBaslat({ origin: [0, 0, 0], normal: [0, 0, 1], xdir: [1, 0, 0] }, { tur: "XY", ofset: 0 }));
-  const gonder = el("button", "m-dugme birincil", "Tezgah'a gönder");
-  gonder.type = "button";
-  gonder.dataset.testid = "tezgaha-gonder";
-  gonder.disabled = !katiVar(m.adimlar.length);
-  gonder.addEventListener("click", () => void tezgahaGonder().catch(hataYaz));
-  eylem.append(xy, gonder);
-  kap.append(eylem);
+function calis(f: () => Promise<unknown>): void {
+  void sirala(f).catch(hataYaz);
+}
 
-  if (S.eskiz) {
-    const bitir = el("button", "m-dugme", "Eskizi bırak");
-    bitir.type = "button";
-    bitir.addEventListener("click", eskizBitir);
-    eylem.append(bitir);
+/** Yazı kutusu: Enter ya da odaktan çıkınca, değer değiştiyse bir kez uygular. */
+function yaziKutusu(deger: string, uygula_: (v: string) => void): HTMLInputElement {
+  const g = el("input");
+  let son = deger;
+  g.value = deger;
+  g.spellcheck = false;
+  const uygulaDegis = () => {
+    const v = g.value.trim();
+    if (v === son) return;
+    if (v === "") {
+      g.value = son;
+      return;
+    }
+    son = v;
+    uygula_(v);
+  };
+  g.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      uygulaDegis();
+    } else if (e.key === "Escape") {
+      g.value = son;
+      g.blur();
+    }
+  });
+  g.addEventListener("blur", uygulaDegis);
+  return g;
+}
+
+function yeniEskizBolumu(): HTMLElement {
+  const kap = el("div", "m-eylem");
+  for (const tur of Object.keys(DUZLEMLER)) {
+    const b = dugme(tur, () => anaDuzlemde(tur));
+    b.dataset.testid = `duzlem-${tur.toLowerCase()}`;
+    b.title = `${tur} düzleminde yeni eskiz`;
+    b.setAttribute("aria-label", b.title);
+    kap.append(b);
   }
+  const yuz = dugme("Yüzde", () => {
+    aracSec(null);
+    S.yuzBekle = true;
+    tuval().style.cursor = "crosshair";
+    panelleriCiz();
+  });
+  yuz.title = "Parçanın düz bir yüzünde yeni eskiz";
+  yuz.disabled = !katiVar(S.k);
+  yuz.setAttribute("aria-pressed", String(S.yuzBekle));
+  const ofset = el("label", "m-ofset");
+  const g = el("input");
+  g.value = S.ofset;
+  g.inputMode = "decimal";
+  g.setAttribute("aria-label", "Düzlem ofseti, mm");
+  g.addEventListener("input", () => (S.ofset = g.value));
+  ofset.append(el("span", undefined, "Ofset"), g, el("span", undefined, "mm"));
+  kap.append(yuz, ofset);
+  return kap;
+}
 
-  kap.append(el("h3", undefined, "Araçlar"), el("div", "m-araclar"));
+function eskizBolumu(): HTMLElement {
+  const kap = el("div", "m-eylem");
+  const cizimVar = Object.values(S.eskiz!.entities).some((o) => !o.construction);
+  kap.append(
+    dugme("Eskizi kaydet", () => calis(eskizKaydet)),
+    cizimVar ? onayli("Vazgeç", "Eskiz silinsin mi?", eskizBitir) : dugme("Vazgeç", eskizBitir),
+  );
+  return kap;
+}
 
-  kap.append(el("h3", undefined, "Parametreler"));
+function parametreTablosu(m: ModelJ): HTMLElement {
   const tablo = el("div", "m-parametreler");
   tablo.dataset.testid = "parametre-tablosu";
-  const adlar = Object.keys(m.parametreler);
-  if (!adlar.length) tablo.append(el("p", "m-soluk", "Parametre yok"));
-  for (const ad of adlar) {
-    const satir = el("label", "m-parametre");
-    const g = el("input");
+  const belge = JSON.stringify([m.adimlar, m.parametreler]);
+  for (const ad of Object.keys(m.parametreler)) {
+    const satir = el("div", "m-parametre");
+    const g = yaziKutusu(String(m.parametreler[ad]), (v) => calis(() => parametreYaz(ad, v)));
     g.dataset.testid = "model-parametre";
     g.dataset.ad = ad;
-    g.value = String(m.parametreler[ad]);
-    g.spellcheck = false;
-    g.addEventListener("keydown", (e) => {
-      if (e.key !== "Enter") return;
-      e.preventDefault();
-      void sirala(() => parametreDegistir(ad, g.value.trim())).catch(hataYaz);
-    });
-    satir.append(el("span", undefined, ad), g);
+    g.id = `mp-${ad}`;
+    const l = el("label", undefined, ad);
+    l.htmlFor = g.id;
+    satir.append(l, g);
+    // Kullanılmayan parametre silinebilir (ifadelerde "=…ad…" olarak geçmiyorsa).
+    if (!new RegExp(`"=[^"]*\\b${ad}\\b`).test(belge)) {
+      const sil = dugme("×", () => calis(() => parametreYaz(ad, null)), "m-kucuk");
+      sil.title = `${ad} parametresini sil`;
+      sil.setAttribute("aria-label", sil.title);
+      satir.append(sil);
+    }
     tablo.append(satir);
   }
-  kap.append(tablo);
+  const f = el("form", "m-parametre m-yeni");
+  const ad = el("input");
+  ad.placeholder = "ad";
+  ad.setAttribute("aria-label", "Yeni parametre adı");
+  const deger = el("input");
+  deger.placeholder = "değer";
+  deger.setAttribute("aria-label", "Yeni parametre değeri");
+  const ekle = el("button", "m-kucuk", "+");
+  ekle.title = "Parametre ekle";
+  ekle.setAttribute("aria-label", "Parametre ekle");
+  f.append(ad, deger, ekle);
+  f.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const [a, d] = [ad.value.trim(), deger.value.trim()];
+    if (!/^[A-Za-z_]\w*$/.test(a) || !d) {
+      S.mesaj = "Parametre adı harfle başlamalı, yalnız İngilizce harf, rakam ve _ içermeli; değer boş olamaz";
+      mufettisCiz();
+      return;
+    }
+    if (a in m.parametreler) {
+      S.mesaj = `${a} parametresi zaten var`;
+      mufettisCiz();
+      return;
+    }
+    calis(() => parametreYaz(a, d));
+  });
+  tablo.append(f);
+  return tablo;
+}
 
-  kap.append(el("h3", undefined, "Geçmiş"));
+function gecmisListesi(m: ModelJ): HTMLElement {
   const serit = el("ol", "m-gecmis");
   serit.dataset.testid = "gecmis-seridi";
-  serit.setAttribute("aria-label", "Model geçmişi (Ctrl Z / Ctrl Shift Z)");
+  serit.setAttribute("aria-label", "Model geçmişi");
   m.adimlar.forEach((a, i) => {
     const li = el("li");
     const b = el("button", "m-dilim");
@@ -946,21 +1534,73 @@ function solCiz(): void {
     b.dataset.testid = "gecmis-dilim";
     b.dataset.k = String(i + 1);
     b.setAttribute("aria-current", String(i + 1 === S.k));
+    b.title = "Model bu adıma kadar gösterilir; çift tıklayınca düzenlenir";
     if (i + 1 > S.k) b.classList.add("sonra");
+    b.append(el("span", "tur", a.islem === "kes" ? "Kesim" : (TUR_ADI[a.tur] ?? a.tur)), el("b", undefined, a.kimlik));
     const hata = S.rapor?.adimlar[i]?.hata;
     if (hata) {
       b.classList.add("hatali");
-      b.title = hata;
+      b.append(el("span", "neden", hata));
     }
-    b.append(el("span", "tur", a.tur === "eskiz" ? "Eskiz" : a.tur === "ekstruzyon" ? "Ekstrüzyon" : "Delik"), el("b", undefined, a.kimlik));
-    b.addEventListener("click", () => void gecmiseGit(i + 1).catch(hataYaz));
+    b.addEventListener("click", () => {
+      if (S.eskiz) {
+        S.mesaj = "Önce açık eskizi kaydedin ya da vazgeçin";
+        mufettisCiz();
+      } else void gecmiseGit(i + 1).catch(hataYaz);
+    });
+    b.addEventListener("dblclick", () => {
+      if (S.eskiz) return;
+      if (a.tur === "eskiz") calis(() => eskizDuzenle(i));
+      else document.querySelector<HTMLElement>(".m-adim input")?.focus();
+    });
     li.append(b);
     serit.append(li);
   });
-  kap.append(serit);
+  return serit;
+}
+
+function solCiz(): void {
+  const sol = alanSol;
+  const m = S.model;
+  if (!sol || !m) return;
+  // Panel baştan çizilir; yazılmakta olan parametre kutusunun odağı geri verilir.
+  const odak = sol.contains(document.activeElement) ? document.activeElement!.id : "";
+  const kap = el("div", "m-sol");
+
+  const bas = el("div", "m-baslik");
+  const ad = yaziKutusu(m.ad, (v) => calis(() => modelYaz({ ...S.model!, ad: v }, `ad = ${v}`, S.k)));
+  ad.className = "m-ad";
+  ad.id = "m-ad";
+  ad.setAttribute("aria-label", "Parça adı");
+  bas.append(ad, el("span", undefined, `${m.adimlar.length} adım`));
+  kap.append(bas);
+
+  if (S.eskiz) kap.append(el("h3", undefined, S.duzenlenen ? `Eskiz: ${S.duzenlenen}` : "Yeni eskiz"), eskizBolumu());
+  else kap.append(el("h3", undefined, "Yeni eskiz"), yeniEskizBolumu());
+
+  kap.append(el("h3", undefined, "Araçlar"), el("div", "m-araclar"));
+  kap.append(el("h3", undefined, "Parametreler"), parametreTablosu(m));
+  kap.append(el("h3", undefined, "Geçmiş"), m.adimlar.length ? gecmisListesi(m) : bosGecmis());
+
+  const alt = el("div", "m-eylem");
+  const gonder = dugme("Tezgah'a gönder", () => void tezgahaGonder().catch(hataYaz), "m-dugme birincil");
+  gonder.dataset.testid = "tezgaha-gonder";
+  gonder.disabled = !katiVar(m.adimlar.length) || S.eskiz !== null;
+  gonder.title = "Parçadan freze işi üretir ve Freze ekranını açar";
+  alt.append(gonder);
+  if (m.adimlar.length) alt.append(onayli("Boş model", "Tüm adımlar silinsin mi?", () => calis(bosModel)));
+  kap.append(alt);
 
   sol.replaceChildren(kap);
+  if (odak) document.getElementById(odak)?.focus();
   araclariCiz();
+}
+
+function bosGecmis(): HTMLElement {
+  const ol = el("ol", "m-gecmis");
+  ol.dataset.testid = "gecmis-seridi";
+  ol.append(el("li", "m-soluk", "Henüz adım yok. Bir düzlem seçip eskiz çizin, sonra E ile katıya çevirin."));
+  return ol;
 }
 
 function mufettisCiz(): void {
@@ -985,7 +1625,7 @@ function mufettisCiz(): void {
     const kart = el("div", "m-celiski");
     kart.dataset.testid = "celiski-karti";
     kart.setAttribute("role", "alert");
-    kart.append(el("b", undefined, "Çelişen kısıtlar"), el("p", undefined, "Birini kaldırmak için tıkla."));
+    kart.append(el("b", undefined, "Çelişen kısıtlar"), el("p", undefined, "Kaldırmak istediğinizi tıklayın. Esc: son ölçüden vazgeç."));
     for (const i of S.celiski.kisitlar) {
       const k = S.celiski.aday.constraints[i];
       const b = el("button", "m-kisit");
@@ -993,7 +1633,7 @@ function mufettisCiz(): void {
       b.dataset.testid = "celiski-kisit";
       b.dataset.kisit = String(i);
       const deger = S.celiski.olculer[String(i)] ?? (k?.value ?? "");
-      b.textContent = `#${i} ${k?.type ?? "?"}(${k?.refs.join(", ") ?? ""})${deger !== "" && deger !== null ? ` = ${deger}` : ""}`;
+      b.textContent = `${OLCU_ADI[k?.type ?? ""] ?? k?.type ?? "?"} (${k?.refs.join(", ") ?? ""})${deger !== "" && deger !== null ? ` = ${deger}` : ""}`;
       b.addEventListener("click", () => void sirala(() => kisitKaldir(i)).catch(hataYaz));
       kart.append(b);
     }
@@ -1004,15 +1644,34 @@ function mufettisCiz(): void {
     h.setAttribute("role", "status");
     kap.append(h);
   }
+  if (S.eskiz) {
+    const i = olcuTurleri(S.eskiz);
+    if (i.length)
+      kap.append(el("h3", undefined, "Ölçüler"), olcuListesi(S.eskiz, S.olculer, yaziKutusu, (j, v) => calis(() => olcuYaz(j, v))));
+  } else if (S.model && S.k > 0) {
+    const i = S.k - 1;
+    kap.append(
+      adimPaneli(S.model, i, S.rapor?.adimlar[i] ?? null, {
+        yaziKutusu,
+        degistir: (a) => calis(() => adimDegistir(i, a)),
+        eskizAc: () => calis(() => eskizDuzenle(i)),
+        sil: () => calis(() => adimSil(i)),
+        silDugmesi: onayli,
+      }),
+    );
+  }
+  if (tutamaklar?.panelAcik && !S.eskiz) kap.append(tutamaklar.panel);
+  if (dfm && !S.eskiz) kap.append(dfm.kutu); // eskiz çizerken panel dar: bulgular gizli
   K.mufettis(kap);
   K.kanitlar(S.rapor?.kontroller ?? []);
 }
 
 function hudCiz(): void {
+  tutamaklar?.goster(S.eskiz === null && S.arac === null && !S.yuzBekle);
   const b = $("#hudBaslik");
   b.replaceChildren(
     el("b", undefined, S.eskiz ? "Eskiz" : "Model"),
-    el("span", undefined, S.eskiz ? "L çizgi · D ölçü · E ekstrüzyon · Esc araç bırak" : `Geçmiş ${S.k}/${S.model?.adimlar.length ?? 0}`),
+    el("span", undefined, ipucuMetni()),
   );
   const d = $("#hudDro");
   const sayac = el("div", "m-dof");
@@ -1020,7 +1679,18 @@ function hudCiz(): void {
   sayac.setAttribute("aria-live", "polite");
   sayac.append(el("span", undefined, "DOF"), el("b", undefined, String(S.dof)));
   sayac.classList.toggle("tam", S.dof === 0);
+  sayac.title = "Eskizin kalan serbestliği; 0 olunca tam tanımlıdır";
+  sayac.hidden = S.eskiz === null;
   d.replaceChildren(sayac);
+}
+
+function ipucuMetni(): string {
+  if (S.yuzBekle) return "Eskiz için parçanın düz bir yüzüne tıklayın · Esc vazgeç";
+  if (S.arac === "delik" && !S.eskiz) return "Delinecek düz yüze tıklayın · Esc vazgeç";
+  if (S.arac === "ekstruzyon" && kutu?.hidden) return "Önce bir eskiz çizin ya da geçmişten bir eskiz seçin";
+  if (S.arac !== null) return `${ARAC_IPUCU[S.arac]} · Esc aracı bırak`;
+  if (S.eskiz) return "Noktaları sürükleyin · D ölçü · E katıya çevir";
+  return `Geçmiş ${S.k}/${S.model?.adimlar.length ?? 0}`;
 }
 
 function panelleriCiz(): void {
@@ -1031,7 +1701,23 @@ function panelleriCiz(): void {
 
 function komutlar(): Komut[] {
   return [
-    { kimlik: "model-xy", baslik: "XY'de yeni eskiz", anahtar_kelimeler: ["eskiz"], calistir: () => eskizBaslat({ origin: [0, 0, 0], normal: [0, 0, 1], xdir: [1, 0, 0] }, { tur: "XY", ofset: 0 }) },
+    ...(S.eskiz
+      ? []
+      : Object.keys(DUZLEMLER).map((t) => ({
+          kimlik: `model-${t.toLowerCase()}`,
+          baslik: `${t} düzleminde yeni eskiz`,
+          anahtar_kelimeler: ["eskiz"],
+          calistir: () => anaDuzlemde(t),
+        }))),
+    ...Object.entries(ARAC_TUSLARI)
+      .filter(([, a]) => S.eskiz !== null || !ESKIZ_ARACLARI.has(a))
+      .map(([tus_, a]) => ({
+        kimlik: `model-arac-${a}`,
+        baslik: ARAC_ADI[a].replace(/ \(.\)$/, ""),
+        anahtar_kelimeler: ["araç"],
+        kisayol: tus_.toUpperCase(),
+        calistir: () => aracSec(a),
+      })),
     { kimlik: "model-gonder", baslik: "Tezgah'a gönder", anahtar_kelimeler: ["freze", "cam"], calistir: () => tezgahaGonder() },
   ];
 }
@@ -1048,6 +1734,36 @@ const ekran: EkranModulu = {
     S.hazir = false;
     grup = K.sahne.katman(AD);
     grup.add(parcaG, eskizG);
+    const sahne = K.sahne;
+    const olcu = new OlcuTutamaklari({
+      kap: $("#sahneKap"),
+      kamera: sahne.kamera,
+      tuval: tuval(),
+      grup,
+      ciz: () => sahne.ciz(),
+      onizlemeK: () => (katiVar(S.k) ? S.k : katiVar(S.model!.adimlar.length) ? null : undefined),
+      onizle: agKur,
+      geriYukle: agYukle,
+      yaz: (m, etiket) => sirala(() => modelYaz(m, etiket, () => S.k)),
+      hata: hataYaz,
+      panelAcildi: mufettisCiz,
+    });
+    tutamaklar = olcu;
+    const kameraDegisti = () => olcu.konumla();
+    sahne.kontrol.addEventListener("change", kameraDegisti);
+    temizlik.push(() => {
+      sahne.kontrol.removeEventListener("change", kameraDegisti);
+      olcu.kapat();
+      tutamaklar = null;
+    });
+    dfm = new DfmPaneli({
+      grup,
+      ciz: () => K?.sahne.ciz(),
+      sonAdimaGit: async () => {
+        const son = S.model?.adimlar.length ?? 0;
+        if (S.k !== son) await gecmiseGit(son);
+      },
+    });
     const kancaAlanlari = {
       get hazir() {
         return S.hazir;
@@ -1069,6 +1785,8 @@ const ekran: EkranModulu = {
       gecmisK: () => S.k,
       adimSayisi: () => S.model?.adimlar.length ?? 0,
       agBayt: () => S.agBayt,
+      tutamaklar: () => tutamaklar?.kanca() ?? [],
+      surukleniyor: () => tutamaklar?.surukleniyor() ?? false,
     };
     Object.defineProperties(K.kanca, Object.getOwnPropertyDescriptors(kancaAlanlari));
 
@@ -1078,15 +1796,24 @@ const ekran: EkranModulu = {
       delete t.dataset.testid;
       t.style.cursor = "";
     });
+    kutu = el("div", "m-kutu");
+    kutu.hidden = true;
     girdi = el("input", "m-girdi");
     girdi.dataset.testid = "olcu-girdi";
     girdi.hidden = true;
     girdi.spellcheck = false;
     girdi.autocomplete = "off";
-    girdi.addEventListener("keydown", girdiTus);
-    $("#sahneKap").append(girdi);
-    const g = girdi;
+    girdi.placeholder = "sayı ya da =ifade";
+    const ust = el("div", "m-alan");
+    ust.append(el("span", "m-kutu-baslik"), girdi);
+    kutu.append(ust, el("div", "m-kutu-ek"), dugme("Uygula", kutuUygula, "m-dugme birincil"));
+    kutu.addEventListener("keydown", girdiTus);
+    $("#sahneKap").append(kutu);
+    const g = kutu;
     temizlik.push(() => g.remove());
+    dinle(document, "tezgah:geri-al" as string, (e) => {
+      if (eskizGeriAl((e as unknown as CustomEvent<"geri" | "ileri">).detail)) e.preventDefault();
+    });
     dinle(t, "click", (e) => tik(e as MouseEvent));
     dinle(t, "pointerdown", (e) => basili(e as PointerEvent));
     dinle(window, "pointermove", (e) => hareket(e as PointerEvent));
@@ -1097,18 +1824,22 @@ const ekran: EkranModulu = {
     S.celiski = null;
     S.mesaj = null;
     S.arac = null;
-    const m = await istek<ModelJ>("GET", "");
-    if (!K) return;
-    await modelYaz(m);
+    S.duzenlenen = null;
+    S.yuzBekle = false;
+    $("#uygulama").dataset.serit = "yok"; // bu ekranda oynatılacak bir şey yok
+    K.serit.bosalt();
+    await modelCek();
     if (!K) return;
     kontrolAyarla();
     parcayiCercevele();
-    if (!katiVar(m.adimlar.length)) eskizKamerasiBos();
+    if (!katiVar(S.model!.adimlar.length)) eskizKamerasi();
     S.hazir = true;
   },
 
   kapat(): void {
     for (const f of temizlik.splice(0)) f();
+    dfm?.kapat();
+    dfm = null;
     if (K) {
       K.sahne.kontrol.enabled = true;
       grup?.remove(parcaG, eskizG);
@@ -1122,21 +1853,17 @@ const ekran: EkranModulu = {
     K = null;
     alanSol = null;
     girdi = null;
+    kutu = null;
   },
 
   async tazele(): Promise<void> {
     if (!K) return;
-    const m = await istek<ModelJ>("GET", "");
-    await modelYaz(m);
+    if (S.eskiz) eskizBitir(); // proje altından değişti (ör. başka proje açıldı)
+    // Geçmişte bir adıma bakılıyorsa orada kalınır (ör. sürüklenen ölçü geri alınınca tutamağı görünür kalsın).
+    await sirala(() => modelCek(S.model && S.k < S.model.adimlar.length ? S.k : undefined));
   },
 
   komutlar,
 };
-
-/** Boş modelde XY'ye üstten bakış (ilk eskiz için hazır). */
-function eskizKamerasiBos(): void {
-  eskizKamerasi();
-}
-
 
 export default ekran;

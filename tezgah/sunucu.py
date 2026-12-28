@@ -29,9 +29,8 @@ from pydantic import BaseModel
 from assy.model import AssyError
 from cam.model import CamError
 from core.model import ModelError
-from geometry.part import GeometryError
 from sketch.model import SketchError
-from tezgah import SEMA, depo, kopru
+from tezgah import SEMA, depo, hata, kopru
 from tezgah import ekranlar as kayit
 from tezgah.ekranlar import Ekran
 
@@ -39,12 +38,12 @@ DIST = Path(__file__).parent / "arayuz" / "dist"
 IKILI = "application/octet-stream"
 
 # A3 §4: çekirdeğin hata türleri → 422, gövde {"detail": str(e)} (ekrandan bağımsız, tek yerde).
+# GeometryError (ValueError) ayrı eşlenir: geometry.part build123d'yi yükler, açılışta import edilmez.
 CEKIRDEK_HATALARI: tuple[type[Exception], ...] = (
     KeyError,
     CamError,
     ModelError,
     AssyError,
-    GeometryError,
     SketchError,
 )
 
@@ -71,6 +70,13 @@ def uygulama(dist: Path | None = DIST, ekranlar: list[Ekran] | None = None) -> F
 
     for tur in CEKIRDEK_HATALARI:
         app.add_exception_handler(tur, cekirdek_hatasi)
+
+    async def deger_hatasi(istek: Request, e: Exception) -> JSONResponse:
+        if hata.geometri_hatasi_mi(e):
+            return JSONResponse({"detail": str(e)}, status_code=422)
+        raise e  # başka ValueError: eskisi gibi sunucu hatası
+
+    app.add_exception_handler(ValueError, deger_hatasi)
 
     def is_al(ad: str) -> kopru.IsTanimi:
         if not depo.var_mi(ad):

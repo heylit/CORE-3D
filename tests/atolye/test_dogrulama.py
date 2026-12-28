@@ -942,7 +942,14 @@ def test_document():
     for adim in ADIMLAR:
         assert adim in b7, adim
     b8 = _bolum(metin, 8)
-    tezgahlar = ["2 eksen torna", "3+2 eksen freze", "4 eksen yatay freze", "5 eksen masa-masa freze", "5 eksen kafa-masa freze", "Torna-freze"]
+    tezgahlar = [
+        "2 eksen torna",
+        "3+2 eksen freze",
+        "4 eksen yatay freze",
+        "5 eksen masa-masa freze",
+        "5 eksen kafa-masa freze",
+        "Torna-freze",
+    ]
     yerler = [b8.find(t) for t in tezgahlar]
     assert all(y >= 0 for y in yerler), dict(zip(tezgahlar, yerler, strict=True))
     assert yerler == sorted(yerler)

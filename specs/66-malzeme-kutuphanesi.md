@@ -31,7 +31,7 @@ CAM kesme verisini aynı kayıttan okur. Elle sayı yazmak gerekmez.
    rijitliğine göre kullanıcı düzeltir. Kütüphane bunu "öneri" olarak etiketler.
 
 ### Yerleşik malzeme listesi (ilk sürüm, 14 kayıt)
-Atölye profiline göre seçildi (freze ve torna, çelik, paslanmaz ve alüminyum ağırlıklı):
+Genel bir freze ve torna atölyesine göre seçildi (çelik, paslanmaz ve alüminyum ağırlıklı):
 
 | id | name | Standart | grup | iso513 |
 |---|---|---|---|---|

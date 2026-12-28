@@ -43,6 +43,55 @@ def test_atolye_paketi_var():
     assert (KOK / "atolye" / "__init__.py").is_file()
 
 
+# ------------------------------------------------------------------ SPEC 63 K9
+
+DNC_IZINLI = {"cam.model", "cam.post", "atolye.dogrulama"}
+
+
+def _dnc_ihlalleri(yol: Path) -> list[str]:
+    """dnc.py yalnız stdlib, cam.model, cam.post (dışa açılan adlar) ve atolye.dogrulama içe aktarır."""
+    import sys
+
+    import cam.post
+
+    agac = ast.parse(yol.read_text(encoding="utf-8"), filename=str(yol))
+    out = []
+    for n in ast.walk(agac):
+        if isinstance(n, ast.Import):
+            for a in n.names:
+                if a.name.split(".")[0] not in sys.stdlib_module_names and a.name not in DNC_IZINLI:
+                    out.append(a.name)
+        elif isinstance(n, ast.ImportFrom):
+            if n.level != 0 or n.module is None:
+                out.append("." * n.level + (n.module or ""))
+            elif n.module == "cam.post":
+                out += [
+                    f"cam.post.{a.name}"
+                    for a in n.names
+                    if a.name.startswith("_") or not hasattr(cam.post, a.name)
+                ]
+            elif n.module.split(".")[0] not in sys.stdlib_module_names and n.module not in DNC_IZINLI:
+                out.append(n.module)
+    return out
+
+
+def test_dnc_bagimliliklari():
+    assert _dnc_ihlalleri(KOK / "atolye" / "dnc.py") == []
+
+
+def test_dnc_tarayici_yakalar(tmp_path):
+    p = tmp_path / "x.py"
+    p.write_text(
+        "from __future__ import annotations\nimport json, os\nfrom pathlib import Path\n"
+        "from cam.model import MachineProfile\nfrom cam.post import post, read_program, _gizli\n"
+        "from cam.post.check import check_machine\nimport numpy\nfrom geometry.part import Part\n"
+        "from atolye.dogrulama import profil_ozeti\nfrom atolye.is_foyu import JobSheet\nfrom . import x\n"
+    )
+    assert sorted(_dnc_ihlalleri(p)) == sorted(
+        ["cam.post._gizli", "cam.post.check", "numpy", "geometry.part", "atolye.is_foyu", "."]
+    )
+
+
 # ---------------------------------------------------------------- SPEC 48 K10
 
 DOGRULAMA_IZINLI = ("cam.model", "cam.post", "atolye.is_foyu")
@@ -86,3 +135,55 @@ def test_dogrulama_tarayicisi():
     )
     for ad in ("numpy", "cam.gcode", "cam.sim", "atolye.html", "atolye", "geometry", ".is_foyu", "tezgah"):
         assert not _izinli(ad), ad
+
+
+# ---------------------------------------------------------------- SPEC 58 K11
+
+SPEC58_DOSYALAR = ("atolye/maliyet.py", "atolye/teklif.py")
+SPEC58_IZINLI = ("cam.model", "malzeme.model", "malzeme.kutuphane", "atolye.is_foyu")
+# Varsayım: teklif.py kendi SPEC'inin `atolye.maliyet` modülünü (Maliyet, Kalem) okuyabilir;
+# Ek 4'ün isteğe bağlı SPEC 72 / 59 türleri (`cam.sim.cevrim`, `cam.omur`) de izinlidir.
+SPEC58_EK_IZINLI = ("atolye.maliyet", "cam.sim.cevrim", "cam.omur")
+
+
+def _spec58_ice_aktarilanlar(yol: Path) -> list[str]:
+    agac = ast.parse(yol.read_text(encoding="utf-8"), filename=str(yol))
+    out = []
+    for n in ast.walk(agac):
+        if isinstance(n, ast.Import):
+            out += [a.name for a in n.names]
+        elif isinstance(n, ast.ImportFrom):
+            if n.level:
+                out.append("." * n.level + (n.module or ""))
+            elif n.module:
+                out.append(n.module)
+    return out
+
+
+def _spec58_izinli(modul: str) -> bool:
+    import sys
+
+    if modul == "__future__" or modul.split(".")[0] in sys.stdlib_module_names:
+        return True
+    return modul in SPEC58_IZINLI or modul in SPEC58_EK_IZINLI
+
+
+@pytest.mark.parametrize("dosya", SPEC58_DOSYALAR)
+def test_spec58_maliyet_teklif_bagimliligi(dosya):
+    yol = KOK / dosya
+    assert yol.is_file()
+    ihlal = [m for m in _spec58_ice_aktarilanlar(yol) if not _spec58_izinli(m)]
+    assert ihlal == []
+
+
+def test_spec58_tarayici_yakalar(tmp_path):
+    p = tmp_path / "x.py"
+    p.write_text(
+        "import json\nfrom cam.model import Stock\nfrom malzeme.baglanti import x\n"
+        "import numpy\nfrom . import y\n"
+    )
+    assert [m for m in _spec58_ice_aktarilanlar(p) if not _spec58_izinli(m)] == [
+        "malzeme.baglanti",
+        "numpy",
+        ".",
+    ]

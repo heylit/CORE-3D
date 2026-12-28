@@ -23,6 +23,16 @@ birleşince yazılır (test bağımsızlığı akışıyla).
 - İskelet: `cam/plan.py`, `cam/plan_turn.py`, `cam/plan_verify.py` (`NotImplementedError`); dal main + SPEC 27
   (`claude/project-thread-ysr96h`) + SPEC 22 iskeleti (`claude/project-thread-012y8t`) üstünde. Testler ayrı oturumda.
 
+**2026-12-26 — bağımsız simülatörle bulunan hatalar** · Dal: `claude/plan-carpma-kod-0sudxb`
+Planın programı LinuxCNC `rs274` ve bağımsız bir kesim simülatörüyle (ayrı test PR'ı) kesilip parçayla karşılaştırıldı.
+- **Malzemeye hızlı dalış:** yan paylı stokta takımın sığmadığı kenar şeridi sessizce atlanıyor, sonraki açık bölge
+  işlemi köşede 9 mm malzemeye `G0` ile iniyordu. Şimdi şerit `takim_sigmiyor` olarak bildirilir; kesilmeyen
+  malzemeye değen her sonraki alan işlemi ve delik o malzemenin üstünden başlar (`_Kalan`, `malzeme_ustu`).
+- **Boydan delik:** taşma matkap uç konisini saymıyordu (Ø6.6'da alt 0.94 mm tam çapta değildi). `Tool.tip_angle`
+  verilmişse `b = breakthrough + (D/2)/tan(φ/2)`; verilmemişse not `uc_acisi_yok`. Stok altı yetmiyorsa
+  `delik_tasma_kisildi` notu deliğin tam çapa açılmayacağını yazar.
+- Onay bekleyen SPEC farkı: §4 "Delme dibi" formülü ve yeni not kodu `uc_acisi_yok` (SPEC metni değiştirilmedi).
+
 ## Koordinatör yorumları (2026-10-18 11:27, test thread'inin kapattığı boşluklar; SPEC metni değişmedi)
 1. K13 torna: alın planlandıysa sonraki SPEC 20 çağrıları alnı alınmış stokla, `CylinderStock(D, zmin, z_face, d)`
    ile yapılır; `tf.rough` kaba profili sonundan ham yüzeye dik doğruyla uzatılır (dışta `D/2`, içte `d/2`).
@@ -40,4 +50,7 @@ birleşince yazılır (test bağımsızlığı akışıyla).
 - Freze takımlarına GRBL takım boyu için ortak tutucu (`gauge_length = 60`) ve `stickout = flute_length + 10`.
 
 ## Açık sorular
-_(yok; K8 test ölçüsü 5de7159 ile düzeltildi, kullanıcı onayı 11:55 kartı)_
+- Kenar şeridini büyük takımla almak için §3'teki `r_T + m` büyütmesi `2·r_T + m` olmalı (takım parçanın çevresini
+  dolanır). Denendi, şerit kesiliyor; ama onaylı K12 testi şeridin kalmasını bekliyor. Karar kullanıcının.
+
+_(K8 test ölçüsü 5de7159 ile düzeltildi, kullanıcı onayı 11:55 kartı)_

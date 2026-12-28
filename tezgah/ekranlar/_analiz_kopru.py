@@ -1,5 +1,6 @@
 """
-SPEC 47c — Analiz ekranının köprüsü: tet4 ağı, yüz seçimi, koşullar, çözüm, sonda, yakınsama, kontroller.
+SPEC 47c — Analiz ekranının köprüsü: tet4 / tet10 ağı, yüz seçimi, koşullar, çözüm, sonda,
+yakınsama, kontroller.
 
 Saf fonksiyonlar, FastAPI'siz test edilir (`tezgah/ekranlar/analiz.py` yalnız bunları çağırır).
 Modül adı `_` ile başlar: A3 `ekranlar()` keşfi bu modülü ekran olarak import etmez.
@@ -10,7 +11,7 @@ Analiz sözlüğü (`analiz_json`):
       "sema": 1, "ad": str,
       "parca": {"ad", "hacim"},
       "malzeme": {"ad", "E", "nu", "Re"},            # Re [MPa] ya da None; yalnız güvenlik katsayısı için
-      "ag": {"h", "dugum", "eleman", "hacim"},       # hacim = Σ eleman hacmi
+      "ag": {"h", "order", "dugum", "eleman", "hacim"},  # order 1: tet4, 2: tet10; hacim = Σ eleman hacmi
       "secimler": [{"kimlik", "tur": "duzlem"|"silindir", "tanim", "dugumler", "ucgenler", "alan",
                     "kilitli"}],
       "kosullar": [{"kimlik", "secim", "tur": "mesnet"|"cekme"|"basinc", "deger", "kilitli"}],
@@ -27,7 +28,7 @@ Analiz sözlüğü (`analiz_json`):
   {"duzlemler": [{"nokta", "normal", "tol" | "tol_h"}, ...]} (düzlemlerin kesişimi; "tol_h": tol = tol_h · h);
   silindir → {"nokta", "eksen", "r", "tol"}.
   `dugumler`: düğüm kimlikleri (1 tabanlı, `select_nodes` sırası); `ucgenler`: (m, 3) düğüm kimliği satırları
-  (`select_triangles`), JSON'da liste listesi.
+  (`select_triangles`; tet10'da 6 düğümlü üçgen başına 4 düz üçgen), JSON'da liste listesi.
   `kilitli`: örnek dosyasının koşulu (silinemez, `sifirla` korur).
 - `kosullar[].deger`: mesnet → dof listesi (ör. ["ux"]); cekme → [tx, ty, tz] MPa; basinc → p MPa.
 - `cozum` koşullar değişince ya da yeniden ağ kurulunca None olur.
@@ -44,6 +45,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+from core.elements import tet10
 from core.model import Material, Model, ModelError
 from core.post import nodal_stress_tensors, principal_stresses, von_mises
 from core.solver import solve
@@ -74,6 +76,9 @@ AG_HACMI_ESIK = 1e-2  # ag hacmi ↔ Part.volume bağıl farkı > eşik → uyar
 DENGE_ESIK = 1e-6  # max|e| > DENGE_ESIK · max(|yuk|, 1) → hata
 BILESENLER = ("vm", "sxx", "syy", "szz", "sxy", "sxz", "syz", "s1", "s2", "s3")  # sonda bileşenleri
 DOFLAR = ("ux", "uy", "uz")
+# 6 düğümlü üçgen (3 köşe, 1–2, 2–3, 3–1 kenarları) → 4 düz üçgen, aynı dönüş yönü
+TRI6_BOL = np.array([[0, 3, 5], [3, 1, 4], [5, 4, 2], [3, 4, 5]])
+SONDA_NEWTON = 12  # eğri kenarlı tet10'da ters eşleme adımı üst sınırı
 KOSUL_TURLERI = ("mesnet", "cekme", "basinc")
 
 
@@ -133,6 +138,7 @@ class AnalizTanimi:
     """Bir analiz işinin girdisi (değişmez; her düzenleme yeni tanım döndürür).
 
     parca: geometry.part.Part (OCCT); malzeme: core.model.Material; Re: akma [MPa] ya da None.
+    order: 1 → tet4 (doğrusal), 2 → tet10 (ikinci dereceden, eğilmede kilitlenmez; SPEC 67a).
     h: ağ boyu; refine: mesh.Refine demeti; max_nodes: tet_mesh sınırı.
     """
 
@@ -143,6 +149,7 @@ class AnalizTanimi:
     Re: float | None = None
     refine: tuple = ()
     max_nodes: int = 200_000
+    order: int = 1
     secimler: tuple[Secim, ...] = ()
     kosullar: tuple[Kosul, ...] = ()
     analitik: tuple[Analitik, ...] = ()
@@ -156,10 +163,13 @@ class Ag:
     model: Model
     X: np.ndarray  # (nd, 3) düğüm konumları, model.nodes sırası
     kimlik: np.ndarray  # (nd,) int düğüm kimlikleri
-    ucgenler: np.ndarray  # (m, 3) sınır üçgenleri, düğüm kimlikleri (boundary_triangles)
+    ucgenler: (
+        np.ndarray
+    )  # (m, 3) çizilen sınır üçgenleri, düğüm kimlikleri (boundary_triangles; tet10'da bölünmüş)
     hacim: float  # Σ eleman hacmi
     L_kutu: float  # parça sınır kutusu köşegeni
     h: float = 0.0  # ağ boyu
+    order: int = 1  # 1: tet4, 2: tet10 (düğüm aralığı h/2)
 
 
 @dataclass
@@ -202,11 +212,21 @@ def _sonraki_kimlik(onek: str, var: list[str]) -> str:
 
 
 def _tet_dizileri(model: Model) -> tuple[np.ndarray, np.ndarray]:
-    """(X (nd, 3), tet düğüm indeksleri (ne, 4)) model.nodes sırasıyla."""
+    """(X (nd, 3), tet düğüm indeksleri (ne, 4) ya da tet10'da (ne, 10)) model.nodes sırasıyla."""
     idx = {n.id: i for i, n in enumerate(model.nodes)}
     X = np.array([[n.x, n.y, n.z] for n in model.nodes], dtype=float).reshape(-1, 3)
-    E = np.array([[idx[k] for k in e.nodes] for e in model.elements if e.type == "tet4"], dtype=np.int64)
-    return X, E.reshape(-1, 4)
+    tipler = {e.type for e in model.elements}
+    if len(tipler) > 1 or not tipler <= {"tet4", "tet10"}:
+        raise ModelError(f"Analiz ağı yalnız tet4 ya da yalnız tet10 olmalı ({sorted(tipler)})")
+    n = 10 if tipler == {"tet10"} else 4
+    E = np.array([[idx[k] for k in e.nodes] for e in model.elements], dtype=np.int64)
+    return X, E.reshape(-1, n)
+
+
+def _duz_ucgenler(U: np.ndarray) -> np.ndarray:
+    """Sınır üçgenleri çizim ve JSON için 3 düğümlü: (m, 3) aynen, (m, 6) → (4m, 3)."""
+    U = np.asarray(U, dtype=np.int64)
+    return U[:, TRI6_BOL].reshape(-1, 3) if U.shape[1] == 6 else U
 
 
 def _kontrol(kimlik, baslik, deger, birim, durum, aciklama, spec) -> dict:
@@ -225,22 +245,29 @@ def _kontrol(kimlik, baslik, deger, birim, durum, aciklama, spec) -> dict:
 
 
 def ag_kur(tanim: AnalizTanimi, h: float | None = None) -> Ag:
-    """`tet_mesh(parca, h, malzeme, refine, max_nodes)` + `boundary_triangles`. h None → tanim.h."""
+    """`tet_mesh(parca, h, malzeme, refine, max_nodes, order)` + `boundary_triangles`. h None → tanim.h."""
     h = tanim.h if h is None else h
-    m = tet_mesh(tanim.parca, h, tanim.malzeme, refine=tanim.refine, max_nodes=tanim.max_nodes)
+    m = tet_mesh(
+        tanim.parca, h, tanim.malzeme, refine=tanim.refine, max_nodes=tanim.max_nodes, order=tanim.order
+    )
     kimlik = np.array([n.id for n in m.nodes], dtype=np.int64)
     X, E = _tet_dizileri(m)
-    P = X[E]
-    D = np.linalg.det(np.stack([P[:, 1] - P[:, 0], P[:, 2] - P[:, 0], P[:, 3] - P[:, 0]], axis=-1))
+    if tanim.order == 2:  # eğri kenarlı eleman: izoparametrik hacim
+        hacim = float(sum(tet10.volume(e, m) for e in m.elements))
+    else:
+        P = X[E]
+        D = np.linalg.det(np.stack([P[:, 1] - P[:, 0], P[:, 2] - P[:, 0], P[:, 3] - P[:, 0]], axis=-1))
+        hacim = float(np.abs(D).sum() / 6.0)
     lo, hi = tanim.parca.bbox
     return Ag(
         model=m,
         X=X,
         kimlik=kimlik,
-        ucgenler=boundary_triangles(m),
-        hacim=float(np.abs(D).sum() / 6.0),
+        ucgenler=_duz_ucgenler(boundary_triangles(m)),
+        hacim=hacim,
         L_kutu=float(np.linalg.norm(np.asarray(hi) - np.asarray(lo))),
         h=float(h),
+        order=tanim.order,
     )
 
 
@@ -253,8 +280,11 @@ def _tahmin(ag: Ag, secim: Secim):
         raise ModelError(f"Bilinmeyen seçim türü {secim.tur!r}")
     if "duzlemler" not in t:
         return on_plane(t["nokta"], t["normal"], t["tol"])
+    # Kenarda düğüm aralığı (tet4: h, tet10: h/2) tam ise orta nokta en yakın düğüme yarım aralık uzaktır;
+    # bant bu eşitlikte yuvarlama yüzünden boş kalmasın diye 1e-6 oranında geniş tutulur.
+    aralik = ag.h / ag.order
     tahminler = [
-        on_plane(d["nokta"], d["normal"], d["tol"] if "tol" in d else d["tol_h"] * ag.h)
+        on_plane(d["nokta"], d["normal"], d["tol"] if "tol" in d else d["tol_h"] * aralik * (1 + 1e-6))
         for d in t["duzlemler"]
     ]
 
@@ -371,6 +401,13 @@ def h_degistir(tanim: AnalizTanimi, h: float) -> AnalizTanimi:
     return dataclasses.replace(tanim, h=h)
 
 
+def order_degistir(tanim: AnalizTanimi, order: int) -> AnalizTanimi:
+    """Eleman derecesi (1: tet4, 2: tet10) değişmiş yeni tanım. Başka değer → ModelError."""
+    if isinstance(order, bool) or order not in (1, 2):
+        raise ModelError(f"Eleman derecesi 1 (tet4) ya da 2 (tet10) olmalı (order={order!r})")
+    return dataclasses.replace(tanim, order=int(order))
+
+
 def model_kur(tanim: AnalizTanimi, ag: Ag) -> Model:
     """Ağın temiz kopyası + koşullar listedeki sırayla: mesnet → `fix`, cekme → `add_traction`,
     basinc → `add_pressure`. `ag.model` değişmez."""
@@ -457,10 +494,55 @@ def coz(tanim: AnalizTanimi, ag: Ag) -> Cozum:
     return c
 
 
+def _sekil10(lam: np.ndarray) -> np.ndarray:
+    """tet10 şekil fonksiyonları (k, 10), hacim koordinatları (k, 4)."""
+    i, j = np.array(tet10.KENARLAR).T
+    return np.concatenate([lam * (2.0 * lam - 1.0), 4.0 * lam[:, i] * lam[:, j]], axis=1)
+
+
+def _jacobian10(A: np.ndarray, lam: np.ndarray) -> np.ndarray:
+    """J = ∂x/∂(λ1, λ2, λ3), λ0 = 1 − λ1 − λ2 − λ3: (k, 3, 3), sütunlar türev yönleri."""
+    i, j = np.array(tet10.KENARLAR).T
+    e = np.arange(len(i))
+    dN = np.zeros((len(lam), 10, 4))  # ∂N_a/∂λ_m
+    dN[:, range(4), range(4)] = 4.0 * lam - 1.0
+    dN[:, 4 + e, i] = 4.0 * lam[:, j]
+    dN[:, 4 + e, j] = 4.0 * lam[:, i]
+    return np.einsum("eai,eam->eim", A, dN[:, :, 1:] - dN[:, :, :1])
+
+
+def _ters_esleme(A: np.ndarray, p: np.ndarray, lam: np.ndarray) -> np.ndarray:
+    """x(λ) = Σ N_a(λ) x_a = p denkleminin λ'sı, eleman başına (k, 4).
+
+    Newton; Jacobian her adımda o anki λ'da kurulur (sabit köşe Jacobian'ı belirgin eğri kenarda yakınsamaz).
+    Düz kenarlı elemanda ilk değer zaten çözümdür. Yakınsamayan aday içeride sayılmaz (λ = −1).
+    """
+    boy = np.abs(A - A[:, :1]).max(axis=(1, 2))
+    pay = 1e-10 * float(boy.max())
+    lam = lam.copy()
+    for _ in range(SONDA_NEWTON):
+        r = p - np.einsum("ea,eai->ei", _sekil10(lam), A)
+        eksik = np.flatnonzero(np.abs(r).max(axis=1) > pay)
+        if not len(eksik):
+            return lam
+        J = _jacobian10(A[eksik], lam[eksik])
+        duzgun = np.abs(np.linalg.det(J)) > 1e-12 * boy[eksik] ** 3
+        lam[eksik[~duzgun]] = -1.0  # tekil J yalnız elemanın dışında olur (geçerli ağda det J > 0)
+        eksik, J = eksik[duzgun], J[duzgun]
+        d = np.linalg.solve(J, r[eksik][:, :, None])[:, :, 0]
+        yeni = np.clip(lam[eksik, 1:] + d, -10.0, 10.0)  # uzak adaylar taşmasın; içeride olamazlar
+        lam[eksik] = np.column_stack([1.0 - yeni.sum(axis=1), yeni])
+    r = p - np.einsum("ea,eai->ei", _sekil10(lam), A)
+    lam[np.abs(r).max(axis=1) > pay] = -1.0
+    return lam
+
+
 def sonda_degerleri(
     model: Model, degerler: np.ndarray, p0, p1, n: int
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """[p0, p1] üzerinde n eşit aralıklı noktada barisentrik ara değer (gmsh'siz, herhangi bir tet4 modeli).
+    """[p0, p1] üzerinde n eşit aralıklı noktada ara değer (gmsh'siz, herhangi bir tet4 / tet10 modeli).
+
+    tet4: barisentrik (doğrusal); tet10: elemanın şekil fonksiyonları, eğri kenarda ters eşleme Newton ile.
 
     degerler: (nd,) düğüm değerleri, `model.nodes` sırası. Dönüş (s float64[n] yay uzunluğu,
     deger float64[n], iceride uint8[n]); hiçbir tette olmayan noktada iceride 0, deger 0.
@@ -481,7 +563,7 @@ def sonda_degerleri(
     t = np.linspace(0.0, 1.0, n)
     P = a + t[:, None] * (b - a)
     s = t * boy
-    A = X[E]  # (ne, 4, 3)
+    A = X[E]  # (ne, 4 | 10, 3)
     lo, hi = A.min(axis=1), A.max(axis=1)
     pay = 1e-9 * max(1.0, float(np.abs(X).max()))
     M = np.stack([A[:, 1] - A[:, 0], A[:, 2] - A[:, 0], A[:, 3] - A[:, 0]], axis=-1)
@@ -494,10 +576,13 @@ def sonda_degerleri(
             continue
         l123 = np.einsum("eij,ej->ei", Minv[aday], p - A[aday, 0])
         lam = np.column_stack([1.0 - l123.sum(axis=1), l123])
+        if E.shape[1] == 10:
+            lam = _ters_esleme(A[aday], p, lam)
         ok = np.flatnonzero((lam >= -BARISENTRIK_EPS).all(axis=1))
         if len(ok):
             e = ok[0]
-            deger[k] = float(lam[e] @ v[E[aday[e]]])
+            Na = _sekil10(lam[e : e + 1])[0] if E.shape[1] == 10 else lam[e]
+            deger[k] = float(Na @ v[E[aday[e]]])
             iceride[k] = 1
     return s, deger, iceride
 
@@ -688,7 +773,7 @@ def _secim_json(ag: Ag, s: Secim) -> dict:
         "tur": s.tur,
         "tanim": s.tanim,
         "dugumler": [int(i) for i in dugum],
-        "ucgenler": np.asarray(ucgen, dtype=np.int64).tolist(),
+        "ucgenler": _duz_ucgenler(ucgen).tolist(),
         "alan": alan,
         "kilitli": s.kilitli,
     }
@@ -711,6 +796,7 @@ def analiz_json(
         "malzeme": {"ad": mz.name, "E": mz.E, "nu": mz.nu, "Re": tanim.Re},
         "ag": {
             "h": tanim.h,
+            "order": tanim.order,
             "dugum": len(ag.model.nodes),
             "eleman": len(ag.model.elements),
             "hacim": ag.hacim,

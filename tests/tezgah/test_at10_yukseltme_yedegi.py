@@ -32,6 +32,7 @@ from tezgah.ekranlar import kabuk as kabuk_mod  # noqa: E402
 KOK = Path(__file__).resolve().parents[2]
 ORNEK = KOK / "tests" / "fileio" / "goc" / "deneme-sema1.3dc"
 
+
 def _deneme_kaydi() -> GocKaydi:
     k = GocKaydi()
     k.kaydet(Goc("deneme", 1, lambda b: {**copy.deepcopy(b), "sema": 2, "goc": "1-2"}, "deneme 1 → 2"))

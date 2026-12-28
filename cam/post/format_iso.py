@@ -211,8 +211,19 @@ class _Planner:
             if k == 0:
                 F = float(fmt(op.feed, self.d.feed_decimals))
                 q = self.s(op.q) if op.kind == "G83" else None
+                pitch = op.tool.pitch if op.kind == "G84" else None
                 blk = Cycle(
-                    op.kind, op.retract, self.s(x), self.s(y), self.s(op.z), self.s(op.r), q, F, True, dwell
+                    op.kind,
+                    op.retract,
+                    self.s(x),
+                    self.s(y),
+                    self.s(op.z),
+                    self.s(op.r),
+                    q,
+                    F,
+                    True,
+                    dwell,
+                    pitch,
                 )
                 self.state.feed = F
             else:

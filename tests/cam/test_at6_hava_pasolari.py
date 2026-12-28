@@ -192,7 +192,6 @@ def test_anlik_goruntu_sorunu_gosteriyor():
 # ---------------------------------------------------------------- K1
 
 
-@pytest.mark.xfail(strict=True, reason="AT6 uygulanmadı: rough() havada paso üretiyor")
 @pytest.mark.parametrize("uret", [plan_dis_kaba, dis_kaba], ids=["plan_turn", "rough"])
 def test_k1_dis_kabada_on_yuzun_onunde_paso_yok(uret):
     tp = uret()
@@ -200,7 +199,6 @@ def test_k1_dis_kabada_on_yuzun_onunde_paso_yok(uret):
     assert havada == [], f"{len(havada)} paso tamamen z ≥ {ZF}'ta"
 
 
-@pytest.mark.xfail(strict=True, reason="AT6 uygulanmadı: kontur alın ofsetini G1 ile geçiyor")
 @pytest.mark.parametrize("uret", [plan_dis_kaba, dis_kaba, ic_kaba], ids=["plan_turn", "rough", "ic"])
 def test_kapsam2_kontur_havadaki_alin_ofsetini_g0_ile_gecer(uret):
     tp = uret()
@@ -213,7 +211,6 @@ def test_kapsam2_kontur_havadaki_alin_ofsetini_g0_ile_gecer(uret):
     assert havada == []
 
 
-@pytest.mark.xfail(strict=True, reason="AT6 uygulanmadı: gerçek pasolar dışında hava pasoları da var")
 @pytest.mark.parametrize("ad,uret", [("plan_dis_kaba", plan_dis_kaba), ("dis", dis_kaba), ("ic", ic_kaba)])
 def test_k1_gercek_pasolar_aynen_kalir(ad, uret):
     """Yalnız havadaki pasolar düşer: kalan boyuna pasolar öncekilerle sırası ve hareketleriyle aynı."""
@@ -243,7 +240,6 @@ def test_k2_kaldirilan_hacim_degismez(ad, uret, stok):
 # ---------------------------------------------------------------- K3
 
 
-@pytest.mark.xfail(strict=True, reason="AT6 uygulanmadı: süre farkı yok")
 @pytest.mark.parametrize("ad,uret,T", [("dis", dis_kaba, 21), ("ic", ic_kaba, 24)])
 def test_k3_sure_farki_analitik(ad, uret, T):
     cd = torna_lib().get(T).cutting[MALZEME]
@@ -283,7 +279,6 @@ def test_k4_alin_olmayan_spec20_yollari_degismez(ad):
 # ---------------------------------------------------------------- K5
 
 
-@pytest.mark.xfail(strict=True, reason="AT6 uygulanmadı: iç kabada ön yüzün önünde paso var")
 def test_k5_ic_kabada_havada_paso_yok():
     tp = ic_kaba()
     boyuna = kosular(tp)

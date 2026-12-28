@@ -610,6 +610,15 @@ class _Plan:
                 else:  # taşma AT2 kuralıyla stok altı boşluğa kısılır
                     tas = min(L_giris, z_e - h.depth - (self.stock.zmin - o.alt_bosluk))
                     z_tap = z_e - h.depth - tas
+                if K is not None and z_tap < z_dip - 1e-9:
+                    # kılavuz delinmemiş malzemeye dalıp kırılır (uç açısız matkap yalnız breakthrough iner)
+                    self.fail(
+                        adres,
+                        "dis_derinligi_yetmiyor",
+                        f"Diş {h.thread}: kılavuz ucu z = {z_tap:g}, matkap ucu z = {z_dip:g}"
+                        f" — matkap kılavuzdan {z_dip - z_tap:.3g} mm sığ (matkaba uç açısı girin)",
+                    )
+                    K = None
                 if K is not None:
                     z_ust_k = self.malzeme_ustu(z_e, 0, Region(Profile.circle((x, y), K.D / 2)))
                     araclar[K.id] = K

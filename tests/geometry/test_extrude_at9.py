@@ -2,8 +2,6 @@
 
 Beklenen değerler kapalı formdur: kesilen hacim ΔV = A_bölge · depth (kesici tam olarak
 [düzlem, düzlem − depth·normal] arası). Uydurma geometri: blok 40×40×20 (min köşe orijinde, üst yüz z = 20).
-Bugünkü kodda kesici düzlemin PAY kadar üstünden başladığı için gövde içi düzlemde ΔV = A·(depth + PAY);
-o testler `xfail(strict=True)` ile işaretlidir, kod düzelince işaret kaldırılır.
 """
 
 from __future__ import annotations
@@ -26,11 +24,6 @@ ALAN = KENAR * KENAR  # 100 mm²
 DEPTH = 5.0
 DV = ALAN * DEPTH  # 500 mm³ (K1, K2)
 TOL_V = 1e-6  # mm³ (SPEC: ±1e-6)
-
-AT9_HATA = pytest.mark.xfail(
-    strict=True,
-    reason="AT9: kesici düzlemin PAY kadar üstünden başlıyor (bugün ΔV = A·(depth + PAY))",
-)
 
 
 def kare(u0: float = 15.0, v0: float = 15.0, w: float = KENAR) -> SketchRegion:
@@ -58,7 +51,6 @@ def kalan(part, z0: float, z1: float) -> float:
 # --- K1: düzlem gövdenin içinde ----------------------------------------------------------------------
 
 
-@AT9_HATA
 def test_k1_govde_ici_duzlem_tam_depth_kadar_keser():
     """Düzlem z = 10, depth = 5 → kesici z ∈ [5, 10]; ΔV = 10·10·5 = 500 (bugün 600)."""
     p = block(A, B, C)
@@ -66,7 +58,6 @@ def test_k1_govde_ici_duzlem_tam_depth_kadar_keser():
     assert p.volume - q.volume == pytest.approx(DV, abs=TOL_V)
 
 
-@AT9_HATA
 def test_k1_duzlemin_ustundeki_malzeme_kalir():
     """Düzlemin üstü (z ∈ [10, 20]) hiç kesilmez: kare altındaki dilim tam dolu kalır (10·10·10 = 1000)."""
     q = extrude_cut(block(A, B, C), [kare()], yatay(10.0), DEPTH)
@@ -80,16 +71,16 @@ def test_k1_kesilen_dilim_bos_alt_dilim_dolu():
     assert kalan(q, 0.0, 5.0) == pytest.approx(ALAN * 5.0, abs=TOL_V)
 
 
-@AT9_HATA
 def test_k1_ters_normal_govde_ici():
-    """Normal −Z, düzlem z = 10 → kesim +Z yönünde z ∈ [10, 15]; ΔV = 500, z ∈ [5, 10] dolu kalır."""
+    """Normal −Z, düzlem z = 10 → kesim +Z yönünde z ∈ [10, 15]; ΔV = 500, z ∈ [15, 20] dolu kalır.
+
+    xdir = +X ise ydir = n × xdir = −Y: v ∈ [−25, −15] dünya y ∈ [15, 25] demektir (ölçü sütunuyla aynı)."""
     p = block(A, B, C)
-    q = extrude_cut(p, [kare()], yatay(10.0, nz=-1.0), DEPTH)
+    q = extrude_cut(p, [kare(15.0, -25.0)], yatay(10.0, nz=-1.0), DEPTH)
     assert p.volume - q.volume == pytest.approx(DV, abs=TOL_V)
     assert kalan(q, 15.0, C) == pytest.approx(ALAN * 5.0, abs=TOL_V)
 
 
-@AT9_HATA
 def test_k1_yan_duzlem_govde_ici():
     """Düzlem x = 20 (normal +X, gövdenin ortası), depth = 5 → ΔV = 500 (eksene bağlı olmamalı)."""
     p = block(A, B, C)

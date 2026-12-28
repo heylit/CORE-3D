@@ -99,7 +99,7 @@ Sayım çözülmüş konumda yapılır.
 ## Arayüz
 
 ### `assy/mates.py`
-- `rodrigues(omega: np.ndarray) -> np.ndarray (3,3)` — `exp([ω]×)`; `|ω| < 1e-12` → birim
+- `rodrigues(omega: np.ndarray) -> np.ndarray (3,3)` — `exp([ω]×)`; `ω = 0` → birim (küçük açı kesilmez)
 - `skew(v) -> np.ndarray (3,3)` — `[v]×`, `skew(a) @ b == np.cross(a, b)`
 - `residual(assembly: Assembly, mate: Mate) -> np.ndarray` — tablodaki artık (boyut kısıt türüne göre 1 veya 3/4/6);
   desteklenmeyen çift veya `D = 0` normlu mesafe → `AssyError`

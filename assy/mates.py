@@ -34,13 +34,17 @@ def skew(v) -> np.ndarray:
 
 
 def rodrigues(omega) -> np.ndarray:
-    """exp([ω]×) = I + sin θ [k]× + (1 − cos θ) [k]×²,  θ = |ω|,  k = ω/θ. |ω| < 1e-12 → I."""
+    """exp([ω]×) = I + sin θ [k]× + (1 − cos θ) [k]×²,  θ = |ω|,  k = ω/θ. ω = 0 → I.
+
+    1 − cos θ = 2 sin²(θ/2) yazılır (küçük θ'da sayısal iptal olmasın). Küçük θ kesilmez: θ < 1e-12 rad'lık
+    düzeltmeler de uygulanır, yoksa büyük montajlarda (L·θ > tol) Gauss–Newton son adımda takılır.
+    """
     omega = np.asarray(omega, dtype=float)
     theta = float(np.linalg.norm(omega))
-    if theta < 1e-12:
+    if theta == 0.0:
         return np.eye(3)
     K = skew(omega / theta)
-    return np.eye(3) + math.sin(theta) * K + (1.0 - math.cos(theta)) * (K @ K)
+    return np.eye(3) + math.sin(theta) * K + 2.0 * math.sin(0.5 * theta) ** 2 * (K @ K)
 
 
 # ---------------------------------------------------------------------------

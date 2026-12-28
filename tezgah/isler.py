@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import copy
 import math
+from pathlib import Path
 
 import numpy as np
 
@@ -24,11 +25,15 @@ from cam.gcode import FANUC, DrillOp
 from cam.model import Setup, Stock, Tool, ToolKind, Wcs
 from cam.ops2d import Cut, contour, face, pocket
 from cam.profile import Profile, Region
+from cam.sim.zaman_profili import load_time_profile
 from tezgah.kopru import Islem, IsTanimi
 
 ORNEK_ISLER: tuple[str, ...] = ("flans-plakasi",)
 
 # ---------------------------------------------------------------- flanş plakası (uydurma)
+# AT11: örnek işin zaman profili (FANUC lehçesine uyan uydurma dik işleme merkezi, SPEC 72)
+ZAMAN_PROFILI = Path(__file__).resolve().parents[1] / "cam/post/profiles/zaman/ornek-fanuc-dik.json"
+
 # İş sıfırı: stok sol alt köşesi, Z = 0 bitmiş üst yüz. Stok üstünde 0.5 mm alın payı.
 STOK = Stock(0.0, 0.0, -19.5, 120.0, 80.0, 0.5)
 Z_GUVENLI = 5.0
@@ -144,6 +149,7 @@ def _flans(P: dict[int, dict[str, float]]) -> IsTanimi:
         dialect=FANUC,
         safe_z=Z_GUVENLI,
         parca_ag=hucre_agi(_flans_z, STOK),
+        zaman_profili=load_time_profile(ZAMAN_PROFILI),
     )
 
 

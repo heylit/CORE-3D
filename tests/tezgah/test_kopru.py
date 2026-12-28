@@ -263,6 +263,7 @@ ANAHTARLAR = {
     "gcode",
     "satir_hareket",
     "sure",
+    "sure_gercekci",  # SPEC AT11 K1
     "kontroller",
 }
 

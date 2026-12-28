@@ -352,8 +352,28 @@ async function parametreUygula(islem: number, anahtar: string, deger: number): P
 
 // --------------------------------------------------------------------- G-code dosyası
 
-function gcodeMetni(is: Is): string {
-  return `${is.gcode.map((s) => s.metin).join("\n")}\n`;
+/** AT11: indirilen / kopyalanan programın soğutması (Karar K1: atölyede varsayılan M8). */
+type Sogutma = "yok" | "M8" | "M7";
+let sogutma: Sogutma = "M8";
+const SOGUTMA_ADI: [Sogutma, string][] = [["yok", "Soğutma: yok"], ["M8", "Soğutma: M8 (sıvı)"], ["M7", "Soğutma: M7 (sis)"]];
+
+/** İndirilecek program: sunucu seçili soğutmayla yazar (`GET /api/ekran/freze/{ad}/gcode?sogutma=`). */
+async function gcodeMetni(is: Is): Promise<string> {
+  const p = await kabuk().api.getJson<{ satirlar: string[] }>(`${encodeURIComponent(is.ad)}/gcode?sogutma=${sogutma}`);
+  return `${p.satirlar.join("\n")}\n`;
+}
+
+/** AT11 K1: gerçekçi çevrim süresi (ana sayı) ve simülasyon süresi; profil yoksa açıkça söylenir. */
+function sureSatiri(is: Is): HTMLElement {
+  const p = document.createElement("p");
+  p.className = "gc-sure";
+  p.dataset.testid = "sure-gercekci";
+  const g = is.sure_gercekci;
+  p.innerHTML =
+    g === null || g === undefined
+      ? `Çevrim süresi: <b>profil zaman verisi yok</b> · simülasyon ${sureYaz(is.sure.toplam)}`
+      : `Çevrim süresi <b>${sureYaz(g)}</b> (ivme, takım değişimi dahil) · simülasyon ${sureYaz(is.sure.toplam)}`;
+  return p;
 }
 
 /** Boy telafisi (G43 / G43.1 / Sinumerik D; G41 / G42 D'si yarıçaptır) verilmeyen takımlar; tek takımlı programda takım boyu parça sıfırına girer. */
@@ -398,13 +418,21 @@ function gcodeCubugu(is: Is): HTMLElement {
     return b;
   };
   let onay = false; // hatalı program için ikinci tıklama
-  const indir = dugme("İndir (.nc)", "gcode-indir", () => {
+  const indir = dugme("İndir (.nc)", "gcode-indir", async () => {
     if (hatali.length && !onay) {
       onay = true;
       indir.textContent = "Yine de indir";
       return;
     }
-    const adres = URL.createObjectURL(new Blob([gcodeMetni(is)], { type: "text/plain" }));
+    let metin: string;
+    try {
+      metin = await gcodeMetni(is);
+    } catch (e) {
+      not.textContent = `Program alınamadı: ${e instanceof Error ? e.message : String(e)}`;
+      not.classList.add("hata");
+      return;
+    }
+    const adres = URL.createObjectURL(new Blob([metin], { type: "text/plain" }));
     const a = document.createElement("a");
     a.href = adres;
     a.download = `${is.ad}.nc`;
@@ -413,7 +441,7 @@ function gcodeCubugu(is: Is): HTMLElement {
   });
   const kopyala = dugme("Kopyala", "gcode-kopyala", async () => {
     try {
-      await navigator.clipboard.writeText(gcodeMetni(is));
+      await navigator.clipboard.writeText(await gcodeMetni(is));
       kopyala.textContent = "Kopyalandı";
     } catch {
       kopyala.textContent = "Kopyalanamadı";
@@ -428,7 +456,14 @@ function gcodeCubugu(is: Is): HTMLElement {
   }
   const gonder = dugme("Tezgâha gönder…", "gcode-gonder", tezgahaGonder);
   gonder.classList.add("birincil");
-  kap.append(gonder, indir, kopyala, not);
+  const sec = document.createElement("select");
+  sec.className = "dugme";
+  sec.dataset.testid = "gcode-sogutma";
+  sec.setAttribute("aria-label", "Soğutma");
+  for (const [v, metin] of SOGUTMA_ADI) sec.append(new Option(metin, v));
+  sec.value = sogutma;
+  sec.addEventListener("change", () => (sogutma = sec.value as Sogutma));
+  kap.append(gonder, indir, kopyala, sec, sureSatiri(is), not);
   return kap;
 }
 

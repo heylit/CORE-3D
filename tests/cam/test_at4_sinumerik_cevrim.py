@@ -16,8 +16,8 @@ Parametre sırası ve anlamı (Siemens, "SINUMERIK 840D G-code / Cycles programm
 Eşleme (SPEC AT4 Kapsam 2): RTP = G98 → güvenli Z / G99 → R, RFP = malzeme üstü, SDIS = R − RFP,
 DP = mutlak dip Z, DPR boş; CYCLE83'te FDEP = RFP − Q, DAM = Q, VARI = 1.
 
-Kodlanmamış kriterler `xfail(strict=True)`: kod commit'i gelince geçerler, işaret test oturumunda kalkar.
-Yeşil korumalar (işaretsiz) bugünkü `cycles` yokken davranışı sabitler.
+`xfail(strict=True)` işaretleri kod ucu a4870a7'de kaldırıldı. Korumalar `cycles` verilmeyince çıktının
+AT4 öncesiyle aynı kaldığını sabitler.
 """
 
 from __future__ import annotations
@@ -41,9 +41,6 @@ SAFE_Z = 5.0
 RFP = 0.0  # malzeme üstü (stock_top); KURULUM ham malzemesinin üstü de 0
 TOL = 0.5e-3 + 1e-9  # SPEC 31 toleransı (3 ondalık)
 ALTIN = Path(__file__).parent / "data" / "at4_k1_altin.json"
-
-uygulanmadi = pytest.mark.xfail(strict=True, reason="SPEC AT4: Sinumerik çevrimleri henüz kodlanmadı")
-
 
 # ---------------------------------------------------------------- yardımcılar
 
@@ -181,19 +178,16 @@ def test_koruma_cevrimsiz_g82_g84_reddedilir(op):
 # ---------------------------------------------------------------- K1 cycles=False
 
 
-@uygulanmadi
 @pytest.mark.parametrize("kind,retract", DELIKLER)
 def test_K1_cycles_false_bayt_bayt_ayni(kind, retract):
     altin = json.loads(ALTIN.read_text(encoding="utf-8"))
     assert yaz([drill(kind, retract)], cycles=False) == altin[f"{kind}-{retract}"]
 
 
-@uygulanmadi
 def test_K1_cycles_varsayilan_false():
     assert yaz([dort_delik()], cycles=False) == yaz([dort_delik()])
 
 
-@uygulanmadi
 def test_K1_cycles_sinumerik_disinda_cikti_degismez():
     """cycles yalnız Sinumerik'te anlamlı; ISO profilde True/False aynı çıktı ya da açık CamError."""
     m = replace(makine(), controller="fanuc")
@@ -208,7 +202,6 @@ def test_K1_cycles_sinumerik_disinda_cikti_degismez():
 # ---------------------------------------------------------------- K2 MCALL CYCLE81 yapısı
 
 
-@uygulanmadi
 @pytest.mark.parametrize("retract", ["G98", "G99"])
 def test_K2_g81_tek_mcall_dort_konum_bir_kapanis(retract):
     op = dort_delik("G81", retract)
@@ -232,7 +225,6 @@ def test_K2_g81_tek_mcall_dort_konum_bir_kapanis(retract):
     assert gercek == [pytest.approx(h, abs=TOL) for h in op.holes]
 
 
-@uygulanmadi
 def test_K2_g81_g1_z_delme_satiri_yok():
     text = yaz([dort_delik()], cycles=True)
     for satir in satirlar(text):
@@ -241,7 +233,6 @@ def test_K2_g81_g1_z_delme_satiri_yok():
     assert not any(re.search(r"\bG1\b", x) for x in satirlar(text))
 
 
-@uygulanmadi
 @pytest.mark.parametrize("retract,rtp", [("G98", SAFE_Z), ("G99", 1.0)])
 def test_K2_cycle81_parametreleri(retract, rtp):
     """RTP (G98 → güvenli Z, G99 → R), RFP = malzeme üstü, SDIS = R − RFP, DP mutlak dip, DPR boş."""
@@ -256,7 +247,6 @@ def test_K2_cycle81_parametreleri(retract, rtp):
     assert a[4] == ""
 
 
-@uygulanmadi
 @pytest.mark.parametrize(
     "ops,ad", [([dort_delik("G83")], "CYCLE83"), ([g82()], "CYCLE82"), ([g84()], "CYCLE84")]
 )
@@ -266,7 +256,6 @@ def test_K2_diger_cevrimler_tek_mcall(ops, ad):
     assert s.count("MCALL") == 1, s
 
 
-@uygulanmadi
 def test_K2_iki_delik_op_iki_cagri_iki_kapanis():
     """Her op kendi MCALL'ını açar ve kapatır; modal çağrı sonraki op'a taşmaz."""
     a = dort_delik("G81")
@@ -283,7 +272,6 @@ def test_K2_iki_delik_op_iki_cagri_iki_kapanis():
 # ---------------------------------------------------------------- CYCLE83 / 82 / 84 parametreleri
 
 
-@uygulanmadi
 @pytest.mark.parametrize("retract,rtp", [("G98", SAFE_Z), ("G99", 1.0)])
 def test_cycle83_parametreleri(retract, rtp):
     """FDEP = RFP − Q (mutlak), DAM = Q, VARI = 1 (talaş boşaltma); DPR ve FDPR boş."""
@@ -301,7 +289,6 @@ def test_cycle83_parametreleri(retract, rtp):
     assert sayi(a[11]) == 1
 
 
-@uygulanmadi
 def test_cycle82_dtb_saniye():
     op = g82()
     a = tek_cagri(yaz([op], cycles=True), "CYCLE82")
@@ -313,7 +300,6 @@ def test_cycle82_dtb_saniye():
     assert sayi(a[5]) == pytest.approx(op.dwell, abs=1e-9)  # Siemens DTB saniye, Fanuc'taki ms değil
 
 
-@uygulanmadi
 def test_K5_cycle84_hatve_ve_devir():
     """G84 M8 (P = 1,25): PIT = 1.25, SST = kılavuz devri, SDAC ∈ {3, 4, 5}; MPIT boş ya da 8."""
     op = g84()
@@ -330,7 +316,6 @@ def test_K5_cycle84_hatve_ve_devir():
     assert sayi(a[10]) == pytest.approx(op.rpm, abs=1e-9)
 
 
-@uygulanmadi
 def test_K5_cycle84_m29_yok():
     """Fanuc'un M29 rijit kılavuz satırı Sinumerik çıktısına sızmaz."""
     assert "M29" not in yaz([g84()], cycles=True)
@@ -339,7 +324,6 @@ def test_K5_cycle84_m29_yok():
 # ---------------------------------------------------------------- K3 okuyucu G83 açılımı
 
 
-@uygulanmadi
 def test_K3_g83_dalma_sayisi_ve_son_dalma_dipte():
     op = g83_k3()
     tps = oku(yaz([op], cycles=True), [op])
@@ -350,7 +334,6 @@ def test_K3_g83_dalma_sayisi_ve_son_dalma_dipte():
         assert all(a > b for a, b in zip(z, z[1:], strict=False)), z
 
 
-@uygulanmadi
 def test_K3_g83_ilk_dalma_fdep_sonrakiler_dam():
     """Siemens: ilk delme derinliği FDEP (mutlak), sonraki her dalma DAM kadar, son dalma DP."""
     op = g83_k3()
@@ -370,7 +353,6 @@ def test_K3_g83_ilk_dalma_fdep_sonrakiler_dam():
 # ---------------------------------------------------------------- K4 gidiş-dönüş
 
 
-@uygulanmadi
 @pytest.mark.parametrize("kind,retract", DELIKLER)
 def test_K4_cevrimli_ve_cevrimsiz_ayni_dipler(kind, retract):
     op = dort_delik(kind, retract)
@@ -380,7 +362,6 @@ def test_K4_cevrimli_ve_cevrimsiz_ayni_dipler(kind, retract):
     assert set(cevrim) == {(round(x, 3), round(y, 3)) for x, y in op.holes}
 
 
-@uygulanmadi
 @pytest.mark.parametrize("op", [g82, g84], ids=["G82", "G84"])
 def test_K4_g82_g84_okuma_kanonik_acilimla_ayni_dipler(op):
     """Çevrimsiz Sinumerik G82/G84 yazamadığından referans SPEC 04b kanonik açılımı (to_toolpath)."""
@@ -389,7 +370,6 @@ def test_K4_g82_g84_okuma_kanonik_acilimla_ayni_dipler(op):
     ayni_dipler(cevrim, dipler([o.to_toolpath()]))
 
 
-@uygulanmadi
 def test_K4_g84_cikis_da_kesme_hareketi():
     """Rijit kılavuz: dipten R'ye çıkış da F'li (G1) hareket; hızlı çıkış dişi bozar."""
     o = g84()
@@ -421,7 +401,6 @@ def _degistir(text: str, ad: str, sira: int, deger: str) -> str:
     return yeni
 
 
-@uygulanmadi
 def test_K6_dpr_dolu_cycle81_camerror():
     op = dort_delik()
     text = _degistir(yaz([op], cycles=True), "CYCLE81", 4, "13")
@@ -429,7 +408,6 @@ def test_K6_dpr_dolu_cycle81_camerror():
         oku(text, [op])
 
 
-@uygulanmadi
 @pytest.mark.parametrize("vari", ["2", "3"])
 def test_K6_vari_0_1_disi_cycle83_camerror(vari):
     op = dort_delik("G83")
@@ -438,7 +416,6 @@ def test_K6_vari_0_1_disi_cycle83_camerror(vari):
         oku(text, [op])
 
 
-@uygulanmadi
 def test_K6_cevrimli_metin_okunur():
     """Değiştirilmemiş çevrimli metin hatasız okunur (K6 reddi gerçekten parametreden)."""
     for op in (dort_delik("G81"), dort_delik("G83"), g82(), g84()):

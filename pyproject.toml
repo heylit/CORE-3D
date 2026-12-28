@@ -6,13 +6,16 @@ requires-python = ">=3.11"
 dependencies = [
     "numpy>=1.26",
     "scipy>=1.11",
+    "numba>=0.60",  # SPEC 53: 5 eksen simülasyonu döngüleri (core/ kullanmaz)
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "pytest-html>=4", "ruff==0.17.1", "httpx>=0.27"]
+# pytest 9.2 iç içe pytest.approx kullanan testleri TypeError ile düşürüyor.
+dev = ["pytest>=8,<9.2", "pytest-html>=4", "ruff==0.17.1", "httpx>=0.27", "pytest-xdist>=3.5"]
 viz = ["matplotlib>=3.8", "pyvista>=0.43"]
 mesh = ["gmsh>=4.11"]
-cad = ["build123d>=0.7"]
+# build123d 0.15 OCP yerine nanocct kullanıyor; geometry/ doğrudan OCP import ediyor. Testler 0.13.0 ile geçiyor.
+cad = ["build123d==0.13.0"]
 web = ["fastapi>=0.110", "uvicorn>=0.29"]  # SPEC 24 Tezgah
 
 [project.scripts]
@@ -31,6 +34,7 @@ pythonpath = ["."]
 markers = [
     "slow: uzun süren testler (pre-commit'te atlanır, pre-push ve ci.ps1'de çalışır)",
     "occt: build123d / OpenCascade gerektirir (kurulu değilse atlanır)",
+    "tek_basina: duvar saati ölçer; kapılar paralel takımdan sonra tek işçiyle ayrıca koşar",
 ]
 
 [tool.ruff]

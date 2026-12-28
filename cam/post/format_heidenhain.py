@@ -7,7 +7,8 @@ Heidenhain TNC 640 / 620 / 530 Klartext biçimleyicisi (SPEC 31).
 - `FMAX` yalnız o blokta geçerli; kesme `F`'si modaldır (FMAX'tan sonra tekrar yazılmaz).
 - Yay: `CC X Y` (her yayda) sonra `C X Y DR± R0 F`; helis `CP IPA±<derece, 4 ondalık> IZ±<dz> DR± R0 F`.
 - Takım `TOOL CALL n Z S<rpm>`; `M3` ilk hareket bloğunda, `M5` geri çekme bloğunda.
-- İş sıfırı: `presets` eşlemesiyle `CYCL DEF 247 DATUM SETTING ~ Q339=+<n>`; eşleme yoksa CamError.
+- İş sıfırı: `presets` eşlemesiyle `CYCL DEF 247 DATUM SETTING ~`, ardından numarasız devam
+  satırı `  Q339=+<n>`; eşleme yoksa CamError.
 - Makine Z'si (`tool_change_z`): `L Z+<v> R0 FMAX M91`. Program sonu `L Z+<safe_z> R0 FMAX M30`.
 Delik op'ları kanonik açılımla. Kaynak: HEIDENHAIN TNC 640 Klartext User's Manual (ID 892903).
 """
@@ -185,7 +186,8 @@ class _HeidenhainFormatter:
             self.emit([f"; {b.text}"])
             return
         if self.preset is not None:
-            self.emit([f"CYCL DEF 247 DATUM SETTING ~ Q339=+{self.preset}"])
+            # '~': blok sonraki satırda sürer; devam satırı blok numarası almaz
+            self.emit([f"CYCL DEF 247 DATUM SETTING ~\n  Q339=+{self.preset}"])
             self.preset = None
         if isinstance(b, ToolChange):
             self.tool = b.tool

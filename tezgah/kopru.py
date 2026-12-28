@@ -77,6 +77,9 @@ class IsTanimi:
 
     parca_ag: hedef CAD parçasının üçgen ağı (V (n, 3), T (m, 3)), iş koordinatında; None → çakma denetlenmez.
     safe_z  : `cam.gcode.write` güvenli Z'si; None → yazıcının varsayılanı.
+    boy_ofsetleri: GRBL takım boyu farkları {T: ΔL} (`cam.tool_length.length_offsets`). Verilirse program
+        kurulumun iş sıfırı kodu (G54 …) ve takım başına `G43.1` ile yazılır (`write`).
+        None → ikisi de yazılmaz; arayüz telafisiz çok takımlı programı indirtmez.
     """
 
     ad: str
@@ -86,6 +89,7 @@ class IsTanimi:
     dialect: Dialect = GRBL
     safe_z: float | None = None
     parca_ag: tuple[np.ndarray, np.ndarray] | None = None
+    boy_ofsetleri: dict[int, float] | None = None
 
 
 # ---------------------------------------------------------------- yardımcılar
@@ -166,6 +170,13 @@ def _hareketler(tanim: IsTanimi) -> list[dict]:
     return out
 
 
+def _yaz(tanim: IsTanimi, ops: list, z: float) -> list[str]:
+    """Op listesinin G-code satırları; boy ofseti verilmişse iş sıfırı ve `G43.1` ile."""
+    lo = tanim.boy_ofsetleri
+    setup = None if lo is None else tanim.kurulum
+    return write(ops, tanim.dialect, safe_z=z, setup=setup, length_offsets=lo).splitlines()
+
+
 def _satirlar(tanim: IsTanimi) -> tuple[list[str], list[int | None], list[list[int] | None]]:
     """(satırlar, satır → işlem, satır → hareket aralığı).
 
@@ -178,12 +189,12 @@ def _satirlar(tanim: IsTanimi) -> tuple[list[str], list[int | None], list[list[i
     ops = [isl.op for isl in tanim.islemler]
     z = _safe_z(tanim)
     d = tanim.dialect
-    tam = write(ops, d, safe_z=z).splitlines()
+    tam = _yaz(tanim, ops, z)
     n_son = len(d.footer)
     on = [len(d.header)]  # on[j]: ilk j işlemin programının (son satırları hariç) uzunluğu
     geri = [0]  # geri[j]: o programın sonundaki geri çekme satırı sayısı (0 / 1)
     for j in range(1, len(ops) + 1):
-        satir = write(ops[:j], d, safe_z=z).splitlines()[:-n_son]
+        satir = _yaz(tanim, ops[:j], z)[:-n_son]
         if satir != tam[: len(satir)]:
             raise CamError("G-code ön eki tam programla uyuşmuyor; satır eşlemesi kurulamadı")
         on.append(len(satir))

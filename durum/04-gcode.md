@@ -43,3 +43,8 @@ Ek B (tezgâh güvenliği) düzeltme PR'ının incelemesi ve birleşmesi. Sonra:
   `"M0"` ilk takımda yazılmaz (GRBL). Uygun mu?
 - GRBL 1.1'in `T` kelimesini kabul edip yok saydığı varsayımı gerçek kontrolörde doğrulanmadı.
 - Okuyucu, ilk T/S'den önceki G0'ları konumlama olarak kabul ediyor (yola girmez); G1/G2/G3 ise `CamError`.
+
+## GRBL tam daire (2026-12-26)
+- GRBL 1.1 X Y'siz tam daireyi reddediyor (hata 26 / 32), küçük daireyi float32 yuvarlamasıyla atlayabiliyor. Yalnız
+  GRBL'de tam daire (düz ve helis) iki yarım yay yazılır (`Dialect.full_circle = False`, `yarim_yaylar`).
+- Çapı koordinat basamağından küçük tam daire GRBL'de CamError.

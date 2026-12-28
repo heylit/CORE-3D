@@ -15,6 +15,7 @@ from cam import ops2d
 from cam.cutting import SpindleFeed, milling
 from cam.features import Features, recognize
 from cam.gcode import GRBL, Dialect, DrillOp, write
+from cam.geom2d import distance_to_region
 from cam.model import (
     CamError,
     CylinderStock,
@@ -46,8 +47,9 @@ UNPLANNED_CODES = (
     "on_delik_yok",
     "genel_girinti",
 )
-NOTE_CODES = ("kose_artigi", "yan_paso_kisildi", "delik_tasma_kisildi", "ikinci_baglama")
+NOTE_CODES = ("kose_artigi", "yan_paso_kisildi", "delik_tasma_kisildi", "uc_acisi_yok", "ikinci_baglama")
 ANG = 1e-6  # yön toleransı (SPEC 27 ile aynı)
+DAR_TOL = 1e-6  # mm, ada duvarı zarfa değiyor sayma toleransı
 S_RATIO = 0.5  # yan paso üst sınırı s_max = D/2 (SPEC 03 Ek A)
 
 
@@ -236,6 +238,45 @@ def _sigar(omega: Region | None, tool: Tool) -> bool:
 # ---------------------------------------------------------------- planlayıcı
 
 
+def _noktalar(halka: Profile, adim: float) -> list:
+    """Halka üzerinde en çok `adim` aralıklı noktalar."""
+    out = []
+    for s in halka.segments:
+        n = max(2, math.ceil(s.length / adim))
+        out += [s.point(k / n) for k in range(n)]
+    return out
+
+
+@dataclass(frozen=True)
+class _Kalan:
+    """Planda kesilmeden kalan kademe [z_b, z_t].
+
+    `bolge`: malzemenin durduğu alan (None → bütün stok); `serit` verilirse yalnız dış
+    sınıra bundan yakın kısmı.
+    """
+
+    setup: int
+    z_b: float
+    z_t: float
+    bolge: Region | None = None
+    serit: float | None = None
+
+    def dokunur(self, omega: Region) -> bool:
+        """İşlem alanı `omega` kalan malzemeye değebilir mi? (1 mm aralıklı sınır noktalarıyla)"""
+        if self.bolge is None:
+            return True
+        if self.serit is not None:
+            E = Region(self.bolge.outer)
+            sinir = [p for h in omega.loops for p in _noktalar(h, 1.0)]
+            return any(not E.contains(p) or distance_to_region(p, E) < self.serit + DAR_TOL for p in sinir)
+        return any(
+            b.contains(p)
+            for b, digeri in ((self.bolge, omega), (omega, self.bolge))
+            for h in digeri.loops
+            for p in _noktalar(h, 1.0)
+        )
+
+
 @dataclass
 class _Plan:
     """Plan kurulurken biriken durum (dışarı verilmez)."""
@@ -250,6 +291,7 @@ class _Plan:
     )  # (kind, setup, feature, op, spindle, a_p, stepover, tool_id)
     unplanned: list[Unplanned] = field(default_factory=list)
     notes: list[PlanNote] = field(default_factory=list)
+    kesilmeyen: list[_Kalan] = field(default_factory=list)
 
     # ------------------------------------------------ ortak
 
@@ -301,11 +343,42 @@ class _Plan:
         )
         return c, sf, a_p, None if contour else s, (not contour) and cd.ae > s_max
 
+    def malzeme_ustu(self, z_t: float, setup: int, omega: Region) -> float:
+        """z_t'de başlayacak işlemin üstünde kalan malzemenin tepesi (`omega` alanında).
+
+        Üstteki alan işlemi planlanamadıysa ya da çevrede şerit bıraktıysa alttaki işlem z_t'ye hızlı inerken
+        malzemeye çarpar. İşlem kesilmeyen kademenin üstünden başlatılır (malzeme yoksa yalnız havada paso).
+        """
+        for k in sorted(self.kesilmeyen, key=lambda k: k.z_b):
+            if k.setup == setup and k.z_b <= z_t + 1e-9 < k.z_t and k.dokunur(omega):
+                z_t = k.z_t
+        return z_t
+
     # ------------------------------------------------ alan işlemleri (§3)
 
-    def area(
+    def area(self, kind, feature, omega_of, z_t, z_b, d_max_of, setup: int, rest: bool, acik=None) -> None:
+        """Alan işlemi. `acik`: açık bölge özelliği (yan şerit denetimi). Kesilemeyen kademe `kesilmeyen`e."""
+        n = len(self.unplanned)
+        aday = self.mills()
+        omega = omega_of(aday[-1]) if aday else None
+        z_ust = z_t if omega is None else self.malzeme_ustu(z_t, setup, omega)
+        son = self._area(kind, feature, omega_of, z_ust, z_b, d_max_of, setup, rest)
+        if len(self.unplanned) > n:
+            bolge = omega if acik is None else Region(acik.boundary, holes=list(acik.islands))
+            self.kesilmeyen.append(_Kalan(setup, z_b, z_t, bolge))
+        elif acik is not None and son is not None:
+            delta = _dar_serit(acik, son.D / 2, self.o.open_margin)
+            if delta is not None:
+                self.kesilmeyen.append(_Kalan(setup, z_b, z_t, Region(acik.boundary), delta))
+                self.fail(
+                    feature,
+                    "takim_sigmiyor",
+                    f"Stok kenarında {delta:.3g} mm şerit kesilmeden kaldı: T{son.id} (Ø{son.D:g}) sığmıyor",
+                )
+
+    def _area(
         self, kind: str, feature: str, omega_of, z_t: float, z_b: float, d_max_of, setup: int, rest: bool
-    ):
+    ) -> Tool | None:
         """Takım seçimi ve işlem(ler). omega_of(T) → Region | None (yüz alma), d_max_of(Ω) → float."""
         z_ust = self.stock.zmax
         aday = self.mills()
@@ -361,6 +434,7 @@ class _Plan:
             V = _corner_area(omega, son.D / 2) * (z_t - z_b)
             if V > 0:
                 self.note(feature, "kose_artigi", V, f"T{son.id} (Ø{son.D:g}) köşelere sığmıyor")
+        return son
 
     def area_op(self, kind: str, feature: str, omega: Region | None, T: Tool, z_t, z_b, setup: int) -> None:
         c, sf, a_p, s, kisildi = self.cut(T, z_t, z_b, setup, contour=False)
@@ -370,6 +444,18 @@ class _Plan:
         self.add(kind, setup, feature, tp, sf, a_p, s, T)
 
     # ------------------------------------------------ delikler (§4)
+
+    def uc_boyu(self, d: float) -> float:
+        """Ø d matkabın uç konisi boyu (D/2)/tan(φ/2) [mm]; uyan matkaplarda uç açısı verilmemişse 0."""
+        boylar = [
+            t.D / 2 / math.tan(math.radians(t.tip_angle) / 2)
+            for t in self.lib.tools
+            if isinstance(t, Tool)
+            and t.kind is ToolKind.DRILL
+            and t.tip_angle is not None
+            and abs(t.D - d) <= self.o.drill_tol
+        ]
+        return max(boylar, default=0.0)
 
     def drill_for(self, feature: str, d: float, z_dip: float) -> Tool | None:
         tur = [t for t in self.lib.tools if isinstance(t, Tool) and t.kind is ToolKind.DRILL]
@@ -407,7 +493,8 @@ class _Plan:
             h = hf.hole
             z_e = float(h.origin[2])
             if h.through:
-                b = min(o.breakthrough, z_e - h.depth - self.stock.zmin)
+                b_tam = o.breakthrough + self.uc_boyu(h.d)  # matkabın tam çapı alt yüzü geçsin
+                b = min(b_tam, z_e - h.depth - self.stock.zmin)
                 z_dip = z_e - h.depth - b
             else:
                 b = None
@@ -415,18 +502,25 @@ class _Plan:
             T = self.drill_for(adres, h.d, z_dip)
             if T is None:
                 continue
-            if b is not None and b < o.breakthrough:
-                self.note(adres, "delik_tasma_kisildi", b, f"Stok altına inilmez: taşma {b:g} mm")
+            if b is not None and b < b_tam:
+                detay = f"Stok altına inilmez: taşma {b:g} mm"
+                if b < self.uc_boyu(h.d):
+                    detay += f"; uç konisi {self.uc_boyu(h.d):.3g} mm, delik altta tam çapa açılmaz"
+                self.note(adres, "delik_tasma_kisildi", b, detay)
+            elif b is not None and T.tip_angle is None:
+                self.note(adres, "uc_acisi_yok", b, f"T{T.id} uç açısı yok: delik altta tam açılmayabilir")
             if h.csk_d > 0:
                 self.fail(adres, "havsa_takimi_yok", f"Havşa Ø{h.csk_d:g}: havşa takımı türü yok")
             if h.thread:
                 self.fail(adres, "kilavuz_cevrimi_yok", f"Diş {h.thread}: kılavuz çevrimi (G84) yok")
-            if h.depth / T.D > o.peck_limit:
+            agiz = Profile.circle((float(h.origin[0]), float(h.origin[1])), T.D / 2)
+            z_ust = self.malzeme_ustu(z_e, 0, Region(agiz))
+            if (h.depth + z_ust - z_e) / T.D > o.peck_limit:
                 kind, q = "G83", o.peck_q * T.D
             else:
                 kind, q = "G81", None
             araclar[T.id] = T
-            gruplar.setdefault((T.id, z_e, z_dip, kind, q), []).append(
+            gruplar.setdefault((T.id, z_ust, z_dip, kind, q), []).append(
                 (float(h.origin[0]), float(h.origin[1]), i)
             )
 
@@ -455,14 +549,15 @@ class _Plan:
             self.add("delik", 0, adres, op, sf, None, None, T)
             for x, y, i in pts:
                 h = holes[i].hole
+                z_giris = float(h.origin[2])
                 if h.cbore_d > 0:
                     omega = Region(Profile.circle((x, y), h.cbore_d / 2))
                     self.area(
                         "lamba",
                         f"holes[{i}]",
                         lambda t, w=omega: w,
-                        z_e,
-                        z_e - h.cbore_depth,
+                        z_giris,
+                        z_giris - h.cbore_depth,
                         lambda w: math.inf,
                         0,
                         False,
@@ -543,8 +638,9 @@ def plan_mill_features(
             )
         )
     alan.sort(key=lambda a: (-a[0], a[1], a[2]))
-    for z_t, _, _, kind, adres, omega_of, z_b, d_max_of, rest in alan:
-        P.area(kind, adres, omega_of, z_t, z_b, d_max_of, 0, rest)
+    for z_t, _, i, kind, adres, omega_of, z_b, d_max_of, rest in alan:
+        acik = features.opens[i] if kind == "acik_bolge" else None
+        P.area(kind, adres, omega_of, z_t, z_b, d_max_of, 0, rest, acik)
 
     # (b) delikler
     P.holes(features.holes)
@@ -582,6 +678,23 @@ def plan_mill_features(
         unplanned=unplanned,
         notes=tuple(sorted(P.notes, key=lambda n: (n.feature, n.code))),
     )
+
+
+def _dar_serit(f, r: float, m: float) -> float | None:
+    """Ada duvarı ile zarf ∂E arasında takımın giremediği en geniş malzeme şeridi [mm]; yoksa None.
+
+    Duvardaki noktaya değen takım merkezi duvardan r uzaktadır; δ = dist(duvar, ∂E) ise E'nin r − δ dışına
+    çıkar. Ω merkeze en çok m izin verir: 0 < δ < r − m olan duvar kesilmeden kalır. δ = 0 (ada E'ye
+    değiyor) noktasında malzeme yoktur.
+    """
+    E = Region(f.boundary)
+    dar = [
+        d
+        for ada in f.islands
+        for p in _noktalar(ada, r)
+        if DAR_TOL < (d := distance_to_region(p, E)) < r - m - DAR_TOL
+    ]
+    return max(dar, default=None)
 
 
 def _open_region(f, m: float):

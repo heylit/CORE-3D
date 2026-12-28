@@ -7,11 +7,16 @@ import * as THREE from "three";
 import { SunucuHatasi } from "../api";
 import { sayi } from "../paneller";
 import type { Kontrol, Nokta3 } from "../tipler";
+import "./analiz.css";
 import { GERILME_RENKLERI, deformeKonum, renkOlcegi, sondaOlcegi } from "./analiz_yardim";
 import type { EkranModulu, Kabuk, Komut } from "./tip";
 
 const AD = "analiz";
 const SONDA_N = 200;
+/** Yerleşik örneklerin görünen adları; bilinmeyen ad olduğu gibi yazılır. */
+const ORNEK_ADI: Record<string, string> = { delikli_plaka: "Delikli plaka", konsol_kiris: "Konsol kiriş" };
+const KOSUL_ADI: Record<string, string> = { mesnet: "Mesnet", cekme: "Çekme", basinc: "Basınç" };
+const KOSUL_RENGI: Record<string, string> = { mesnet: "#3373f2", cekme: "#f28c26", basinc: "#d94d99" };
 const BILESEN_ADLARI: Record<string, string> = {
   vm: "von Mises",
   sxx: "σxx",
@@ -87,7 +92,7 @@ interface Analiz {
   ad: string;
   parca: { ad: string; hacim: number };
   malzeme: { ad: string; E: number; nu: number; Re: number | null };
-  ag: { h: number; dugum: number; eleman: number; hacim: number };
+  ag: { h: number; order: number; dugum: number; eleman: number; hacim: number };
   secimler: Secim[];
   kosullar: Kosul[];
   cozum: CozumOzeti | null;
@@ -200,6 +205,7 @@ let solAlan: HTMLElement | null = null;
 let mufettisAlan: HTMLElement | null = null;
 let govde: THREE.Mesh | null = null;
 let sondaCizgi: THREE.Line | null = null;
+let secimAgi: THREE.Mesh | null = null; // seçili yüzün vurgusu (sonuç renklerinin üstünde)
 const temizlik: (() => void)[] = [];
 
 const kacis = (s: string) =>
@@ -210,14 +216,19 @@ function dinle(el: EventTarget, tur: string, f: (e: Event) => void): void {
   temizlik.push(() => el.removeEventListener(tur, f));
 }
 
+const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector<T>(s)!;
+
 function kabuk(): Kabuk {
   if (!K) throw new Error("analiz ekranı açık değil");
   return K;
 }
 
-async function is<T>(f: () => Promise<T>): Promise<T | null> {
+async function is<T>(f: () => Promise<T>, metin = "Hesaplanıyor…"): Promise<T | null> {
   D.mesgul = true;
   D.hata = null;
+  const durum = solAlan?.querySelector<HTMLElement>("#analizDurum");
+  if (durum) durum.textContent = metin;
+  for (const b of document.querySelectorAll<HTMLButtonElement>("#sol button, .an-mufettis button")) b.disabled = true;
   try {
     return await f();
   } catch (e) {
@@ -246,7 +257,7 @@ async function yukle(ad: string): Promise<void> {
     D.seciliKosul = null;
     if (J.cozum) await alanAl();
     govdeKur(true);
-  });
+  }, "Yükleniyor…");
 }
 
 async function alanAl(): Promise<void> {
@@ -265,6 +276,7 @@ async function analizGonder(alt: string, gvd: unknown, etiket: string): Promise<
 async function secimYap(govdeJson: unknown): Promise<void> {
   await analizGonder("/sec", govdeJson, "Yüz seç");
   if (D.J && !D.hata) D.seciliSecim = D.J.secimler.at(-1)?.kimlik ?? null;
+  govdeKur(false);
   ciz();
 }
 
@@ -308,14 +320,15 @@ async function yakinsama(): Promise<void> {
   await analizGonder("/yakinsama", {}, "Yakınsama");
 }
 
-async function yenidenAg(h: number): Promise<void> {
+async function yenidenAg(h: number, order = D.J!.ag.order): Promise<void> {
   await is(async () => {
-    D.J = await kabuk().api.postJson<Analiz>(yol("/ag"), { h }, "Ağ boyu");
+    D.J = await kabuk().api.postJson<Analiz>(yol("/ag"), { h, order }, "Ağ");
     D.ag = agCoz(await kabuk().api.getIkili(yol("/ag")));
     D.alan = null;
     D.sonda = null;
+    sondaCizgisi(null, null);
     govdeKur(true);
-  });
+  }, "Ağ örülüyor…");
 }
 
 async function sondaCek(p0: Nokta3, p1: Nokta3, egri: Egri | null = null): Promise<void> {
@@ -365,8 +378,42 @@ function govdeKur(cercevele: boolean): void {
   );
   govde.name = "analiz-govde";
   g.add(govde);
+  secimiVurgula(konum);
   if (cercevele) kameraCercevele(geo);
   kabuk().sahne.ciz();
+}
+
+/** Seçili yüz, gerilme renkleri açıkken de görünür. */
+function secimiVurgula(konum: Float32Array): void {
+  if (secimAgi) {
+    katman().remove(secimAgi);
+    secimAgi.geometry.dispose();
+    (secimAgi.material as THREE.Material).dispose();
+    secimAgi = null;
+  }
+  const s = D.J?.secimler.find((x) => x.kimlik === D.seciliSecim);
+  if (!s) return;
+  const sira = new Map<number, number>();
+  D.ag!.kimlik.forEach((k, i) => sira.set(k, i));
+  const T = s.ucgenler.flat().map((k) => sira.get(k));
+  if (T.some((i) => i === undefined)) return; // ağ bu arada değişti
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.BufferAttribute(konum, 3));
+  geo.setIndex(T as number[]);
+  secimAgi = new THREE.Mesh(
+    geo,
+    new THREE.MeshBasicMaterial({
+      color: 0xfae633,
+      transparent: true,
+      opacity: 0.45,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    }),
+  );
+  katman().add(secimAgi);
 }
 
 function renkler(): Float32Array {
@@ -489,55 +536,83 @@ function ciz(): void {
   K.rozet(AD, uyari ? `${uyari} uyarı` : null);
 }
 
+function kosulDegeri(k: Kosul): string {
+  if (k.tur === "mesnet") return `${(k.deger as string[]).join(", ")} sabit`;
+  return `${Array.isArray(k.deger) ? k.deger.join(", ") : sayi(k.deger, 3)} MPa`;
+}
+
 function solCiz(): void {
   if (!solAlan) return;
   const J = D.J;
-  const secenek = D.ornekler.map((a) => `<option value="${kacis(a)}"${a === D.ad ? " selected" : ""}>${kacis(a)}</option>`);
-  const kosulSatiri = (k: Kosul) => {
-    const deger = Array.isArray(k.deger) ? k.deger.join(", ") : sayi(k.deger, 3);
-    const ad = { mesnet: "Mesnet", cekme: "Çekme", basinc: "Basınç" }[k.tur];
-    const birim = k.tur === "mesnet" ? "" : " MPa";
-    return `<li><button class="kosul${k.kimlik === D.seciliKosul ? " secili" : ""}" data-kosul="${kacis(k.kimlik)}"
-      aria-pressed="${k.kimlik === D.seciliKosul}">${ad} · ${kacis(k.secim)} · ${kacis(deger)}${birim}
-      ${k.kilitli ? '<span class="kilit" title="Örnek koşulu (silinemez)">kilitli</span>' : ""}</button></li>`;
-  };
+  const secenek = D.ornekler.map(
+    (a) => `<option value="${kacis(a)}"${a === D.ad ? " selected" : ""}>${kacis(ORNEK_ADI[a] ?? a.replace(/_/g, " "))}</option>`,
+  );
+  const kosulSatiri = (k: Kosul) => `<li><button type="button" class="kosul" style="--r:${KOSUL_RENGI[k.tur]}" data-kosul="${kacis(k.kimlik)}"
+      aria-pressed="${k.kimlik === D.seciliKosul}">${KOSUL_ADI[k.tur]}: ${kacis(kosulDegeri(k))}
+      <small>yüz ${kacis(k.secim)}${k.kilitli ? " · örnekle geldi, silinemez" : ""}</small></button>${
+        k.kilitli ? "" : `<button type="button" class="an-sil" data-sil="${kacis(k.kimlik)}" aria-label="Koşulu sil" title="Koşulu sil">×</button>`
+      }</li>`;
+  const mesnet = J?.kosullar.some((k) => k.tur === "mesnet");
+  const yuk = J?.kosullar.some((k) => k.tur !== "mesnet");
   solAlan.innerHTML = `
-    <h2 class="ust-baslik">Analiz <span>tet4</span></h2>
-    <label>Örnek <select id="analizOrnek" aria-label="Analiz örneği">${secenek.join("")}</select></label>
+    <section class="an-adim">
+      <select id="analizOrnek" class="an-secici" aria-label="Analiz örneği">${secenek.join("")}</select>
+      ${
+        J
+          ? `<dl class="kv"><dt>Malzeme</dt><dd>${kacis(J.malzeme.ad)}</dd><dt>E</dt><dd>${sayi(J.malzeme.E, 0)} MPa</dd>
+        <dt>Poisson oranı</dt><dd>${sayi(J.malzeme.nu, 2)}</dd>${J.malzeme.Re === null ? "" : `<dt>Akma dayanımı</dt><dd>${sayi(J.malzeme.Re, 0)} MPa</dd>`}
+        <dt>Hacim</dt><dd>${sayi(J.parca.hacim, 1)} mm³</dd></dl>`
+          : ""
+      }
+    </section>
     ${
       J
-        ? `<dl class="bilgi">
-        <dt>Parça</dt><dd>${kacis(J.parca.ad)} · ${sayi(J.parca.hacim, 1)} mm³</dd>
-        <dt>Malzeme</dt><dd>${kacis(J.malzeme.ad)} · E ${sayi(J.malzeme.E, 0)} MPa · ν ${sayi(J.malzeme.nu, 2)}${
-          J.malzeme.Re === null ? "" : ` · Re ${sayi(J.malzeme.Re, 0)} MPa`
-        }</dd>
-        <dt>Ağ</dt><dd>${J.ag.dugum} düğüm · ${J.ag.eleman} eleman</dd></dl>
-      <label>Ağ boyu h [mm] <input id="analizH" type="number" step="0.5" min="0" value="${J.ag.h}" aria-label="Ağ boyu" /></label>
-      <button id="analizAg">Yeniden ağ</button>
-      <h3>Seçimler</h3><ul class="liste">${J.secimler
-        .map(
-          (s) => `<li><button class="secim${s.kimlik === D.seciliSecim ? " secili" : ""}" data-secim="${kacis(s.kimlik)}"
-            aria-pressed="${s.kimlik === D.seciliSecim}">${kacis(s.kimlik)} · ${s.tur === "duzlem" ? "düzlem" : "silindir"} ·
-            ${s.dugumler.length} düğüm · ${sayi(s.alan, 2)} mm²</button></li>`,
-        )
-        .join("")}</ul>
-      <h3>Koşullar <small>(Del: seçili koşulu sil)</small></h3><ul class="liste">${J.kosullar.map(kosulSatiri).join("")}</ul>
-      <div class="dugmeler">
-        <button id="analizCoz" class="birincil">Çöz</button>
-        <button id="analizYakinsama">Yakınsama</button>
-        <button id="analizSonda" aria-pressed="${D.sondaModu}">Sonda (P)</button>
-        <a id="analizInp" href="/api/ekran/${AD}/${yol("/inp")}" download="${kacis(D.ad)}.inp">.inp indir</a>
-      </div>`
+        ? `<section class="an-adim" data-tamam><h2><i>1</i>Ağ</h2>
+      <p class="an-soluk">${J.ag.dugum} düğüm, ${J.ag.eleman} dört yüzlü eleman</p>
+      <div class="an-alan"><span>Eleman boyu</span><input id="analizH" inputmode="decimal" value="${J.ag.h}" aria-label="Eleman boyu, mm" /> mm
+        <button id="analizAg" type="button" class="dugme">Yeniden ör</button></div>
+      <div class="an-alan"><span>Eleman</span><select id="analizOrder" aria-label="Eleman derecesi">
+        <option value="2"${J.ag.order === 2 ? " selected" : ""}>10 düğümlü (doğru)</option>
+        <option value="1"${J.ag.order === 1 ? " selected" : ""}>4 düğümlü (kaba)</option></select></div></section>
+      <section class="an-adim"${mesnet && yuk ? " data-tamam" : ""}><h2><i>2</i>Mesnet ve yük</h2>
+      <p class="an-soluk">Yeni koşul için sahnede bir yüze tıklayın.</p>
+      <ul class="an-liste">${J.kosullar.map(kosulSatiri).join("")}</ul>
+      ${
+        J.secimler.length
+          ? `<details${D.seciliSecim ? " open" : ""}><summary class="an-soluk">Seçilmiş yüzler (${J.secimler.length})</summary><ul class="an-liste">${J.secimler
+              .map(
+                (s) => `<li><button type="button" class="secim" data-secim="${kacis(s.kimlik)}" aria-pressed="${s.kimlik === D.seciliSecim}">${kacis(s.kimlik)}
+            <small>${s.tur === "duzlem" ? "düz yüz" : "silindirik yüz"} · ${sayi(s.alan, 1)} mm²</small></button></li>`,
+              )
+              .join("")}</ul></details>`
+          : ""
+      }</section>
+      <section class="an-adim"${J.cozum ? " data-tamam" : ""}><h2><i>3</i>Çözüm</h2>
+      <div class="an-eylem">
+        <button id="analizCoz" type="button" class="dugme birincil">${J.cozum ? "Yeniden çöz" : "Çöz"}</button>
+        <button id="analizYakinsama" type="button" class="dugme" title="Üç farklı ağ boyunda çözüp sonucun değişimini gösterir">Yakınsama</button>
+        <button id="analizSonda" type="button" class="dugme" aria-pressed="${D.sondaModu}" title="İki nokta arasındaki gerilmeyi çizer (P)"${J.cozum ? "" : " disabled"}>Sonda</button>
+        <a id="analizInp" class="dugme" href="/api/ekran/${AD}/${yol("/inp")}" download="${kacis(D.ad)}.inp" title="CalculiX girdi dosyası">.inp indir</a>
+      </div>
+      ${D.sondaModu ? `<p class="an-durum">Sonda: parçada ${D.sondaBas ? "ikinci" : "ilk"} noktaya tıklayın.</p>` : ""}</section>`
         : ""
     }
-    ${D.hata ? `<p class="hata" role="alert">${kacis(D.hata)}</p>` : ""}
-    ${D.mesgul ? '<p class="yukleniyor" role="status">Hesaplanıyor…</p>' : ""}`;
+    <section class="an-adim" id="analizMesaj"><p class="an-durum" id="analizDurum" role="status">${D.mesgul ? "Hesaplanıyor…" : ""}</p>
+    ${D.hata ? `<div class="hata-kutu" role="alert"><b>Yapılamadı</b>${kacis(D.hata)}</div>` : ""}</section>`;
   solAlan.querySelector<HTMLSelectElement>("#analizOrnek")?.addEventListener("change", (e) => {
     void yukle((e.target as HTMLSelectElement).value);
   });
   solAlan.querySelector("#analizAg")?.addEventListener("click", () => {
-    const h = Number(solAlan!.querySelector<HTMLInputElement>("#analizH")!.value);
-    void yenidenAg(h);
+    const h = Number(solAlan!.querySelector<HTMLInputElement>("#analizH")!.value.trim().replace(",", "."));
+    const order = Number(solAlan!.querySelector<HTMLSelectElement>("#analizOrder")!.value);
+    if (h > 0) void yenidenAg(h, order);
+    else {
+      D.hata = "Eleman boyu sıfırdan büyük bir sayı olmalı";
+      ciz();
+    }
+  });
+  solAlan.querySelector("#analizOrder")?.addEventListener("change", (e) => {
+    void yenidenAg(D.J!.ag.h, Number((e.target as HTMLSelectElement).value));
   });
   solAlan.querySelector("#analizCoz")?.addEventListener("click", () => void coz());
   solAlan.querySelector("#analizYakinsama")?.addEventListener("click", () => void yakinsama());
@@ -548,6 +623,8 @@ function solCiz(): void {
       govdeKur(false);
       ciz();
     });
+  for (const b of solAlan.querySelectorAll<HTMLButtonElement>("[data-sil]"))
+    b.addEventListener("click", () => void kosulSil(b.dataset.sil!));
   for (const b of solAlan.querySelectorAll<HTMLButtonElement>("[data-kosul]"))
     b.addEventListener("click", () => {
       D.seciliKosul = b.dataset.kosul!;
@@ -559,47 +636,65 @@ function mufettisCiz(): void {
   if (!K || !mufettisAlan) return;
   const s = D.J?.secimler.find((x) => x.kimlik === D.seciliSecim);
   const yer = mufettisAlan;
+  yer.className = "an-mufettis";
   yer.innerHTML = `
-    <h2 class="ust-baslik">Müfettiş</h2>
-    ${
+    <section class="an-adim">${
       s
-        ? `<p>Seçim <b>${kacis(s.kimlik)}</b>: ${s.dugumler.length} düğüm, ${s.ucgenler.length} üçgen, alan ${sayi(s.alan, 3)} mm²</p>
+        ? `<h2>Yüz ${kacis(s.kimlik)}</h2>
+      <p class="an-soluk">${s.dugumler.length} düğüm, alan ${sayi(s.alan, 2)} mm²</p>
       <form id="kosulFormu">
-        <label>Tür <select name="tur" aria-label="Koşul türü">
-          <option value="mesnet">Mesnet</option><option value="cekme">Yük: çekme t [MPa]</option>
-          <option value="basinc">Yük: basınç p [MPa]</option></select></label>
-        <fieldset class="dof"><legend>Mesnet</legend>
-          ${["ux", "uy", "uz"].map((d) => `<label><input type="checkbox" name="${d}" checked /> ${d}</label>`).join("")}</fieldset>
-        <label>t / p <input name="deger" value="0, 0, 0" aria-label="Çekme vektörü ya da basınç" /></label>
-        <button type="submit">Ekle (Enter)</button>
+        <label class="an-alan"><span>Koşul</span><select name="tur" aria-label="Koşul türü">
+          <option value="mesnet">Mesnet (sabitle)</option><option value="cekme">Yük: yönlü çekme</option>
+          <option value="basinc">Yük: basınç</option></select></label>
+        <fieldset class="an-dof" data-tur="mesnet">
+          ${["ux", "uy", "uz"].map((d) => `<label><input type="checkbox" name="${d}" checked /> ${d[1].toUpperCase()} yönü</label>`).join("")}</fieldset>
+        <div class="an-alan" data-tur="cekme" hidden><span>X, Y, Z [MPa]</span>${["tx", "ty", "tz"]
+          .map((d) => `<input name="${d}" inputmode="decimal" value="0" aria-label="Çekme ${d[1].toUpperCase()}, MPa" />`)
+          .join("")}</div>
+        <label class="an-alan" data-tur="basinc" hidden><span>Basınç [MPa]</span><input name="deger" inputmode="decimal" value="1" /></label>
+        <button type="submit" class="dugme birincil">Koşulu ekle</button>
       </form>`
-        : "<p>Sahnede bir yüze tıklayın: aynı düzlemdeki sınır yüzü seçilir.</p>"
+        : `<h2>Yüz seçilmedi</h2><p class="an-soluk">Mesnet ya da yük vermek için sahnede bir yüze tıklayın.</p>`
     }
-    <form id="silindirFormu"><h3>Silindir seçimi</h3>
-      <label>Eksen noktası <input name="nokta" value="100, 50, 0" /></label>
-      <label>Eksen yönü <input name="eksen" value="0, 0, 1" /></label>
-      <label>Yarıçap r <input name="r" type="number" step="0.1" value="5" /></label>
-      <button type="submit">Seç</button></form>
+    <details><summary>Silindirik yüz seç</summary><form id="silindirFormu">
+      <label class="an-alan"><span>Eksen noktası</span><input name="nokta" value="100, 50, 0" /></label>
+      <label class="an-alan"><span>Eksen yönü</span><input name="eksen" value="0, 0, 1" /></label>
+      <label class="an-alan"><span>Yarıçap</span><input name="r" inputmode="decimal" value="5" /></label>
+      <button type="submit" class="dugme">Seç</button></form></details></section>
     ${D.J?.cozum ? gorunumFormu() : ""}`;
-  const sayilar = (m: string) => m.split(/[,\s]+/).filter(Boolean).map(Number);
-  yer.querySelector<HTMLFormElement>("#kosulFormu")?.addEventListener("submit", (e) => {
+  const sayilar = (m: string) => m.split(/[,;\s]+/).filter(Boolean).map(Number);
+  const tek = (m: string) => (m.trim() === "" ? Number.NaN : Number(m.trim().replace(",", ".")));
+  const reddet = (neden: string) => {
+    D.hata = neden;
+    solCiz();
+  };
+  const form = yer.querySelector<HTMLFormElement>("#kosulFormu");
+  form?.querySelector("select")!.addEventListener("change", (e) => {
+    const tur = (e.target as HTMLSelectElement).value;
+    form.querySelectorAll<HTMLElement>("[data-tur]").forEach((x) => (x.hidden = x.dataset.tur !== tur));
+  });
+  form?.addEventListener("submit", (e) => {
     e.preventDefault();
-    const f = e.target as HTMLFormElement;
-    const tur = (f.elements.namedItem("tur") as HTMLSelectElement).value as Kosul["tur"];
-    const ham = (f.elements.namedItem("deger") as HTMLInputElement).value;
-    const deger =
-      tur === "mesnet"
-        ? ["ux", "uy", "uz"].filter((d) => (f.elements.namedItem(d) as HTMLInputElement).checked)
-        : tur === "cekme"
-          ? sayilar(ham)
-          : sayilar(ham)[0];
+    const al = (ad: string) => form.elements.namedItem(ad) as HTMLInputElement;
+    const tur = (form.elements.namedItem("tur") as HTMLSelectElement).value as Kosul["tur"];
+    let deger: string[] | number[] | number;
+    if (tur === "mesnet") {
+      deger = ["ux", "uy", "uz"].filter((d) => al(d).checked);
+      if (!deger.length) return reddet("Mesnet için en az bir yön seçin");
+    } else if (tur === "cekme") {
+      deger = ["tx", "ty", "tz"].map((d) => tek(al(d).value));
+      if (!deger.every(Number.isFinite)) return reddet("Çekme değerleri sayı olmalı");
+    } else {
+      deger = tek(al("deger").value);
+      if (!Number.isFinite(deger)) return reddet("Basınç bir sayı olmalı");
+    }
     void kosulEkle(s!.kimlik, tur, deger);
   });
   yer.querySelector<HTMLFormElement>("#silindirFormu")?.addEventListener("submit", (e) => {
     e.preventDefault();
     const f = e.target as HTMLFormElement;
     const al = (ad: string) => (f.elements.namedItem(ad) as HTMLInputElement).value;
-    void secimYap({ silindir: { nokta: sayilar(al("nokta")), eksen: sayilar(al("eksen")), r: Number(al("r")) } });
+    void secimYap({ silindir: { nokta: sayilar(al("nokta")), eksen: sayilar(al("eksen")), r: tek(al("r")) } });
   });
   yer.querySelector<HTMLSelectElement>("#analizBilesen")?.addEventListener("change", (e) => {
     D.bilesen = (e.target as HTMLSelectElement).value;
@@ -616,21 +711,21 @@ function mufettisCiz(): void {
 function gorunumFormu(): string {
   const c = D.J!.cozum!;
   const u = D.olcekUclari;
-  return `<h3>Görünüm</h3>
-    <label>Renk <select id="analizBilesen" aria-label="Renk bileşeni">${Object.entries(BILESEN_ADLARI)
+  return `<section class="an-adim"><h2>Sonuç</h2>
+    <label class="an-alan"><span>Renk</span><select id="analizBilesen" aria-label="Renk bileşeni">${Object.entries(BILESEN_ADLARI)
       .map(([k, a]) => `<option value="${k}"${k === D.bilesen ? " selected" : ""}>${a}</option>`)
       .join("")}</select></label>
-    <div class="olcek" data-testid="renk-olcegi" aria-label="Renk ölçeği">
+    <div class="an-olcek" data-testid="renk-olcegi" aria-label="Renk ölçeği">
       <span>${u ? sayi(u[0], 2) : "—"}</span>
-      <i style="display:inline-block;width:96px;height:10px;vertical-align:middle;background:linear-gradient(90deg,${GERILME_RENKLERI.map((r) => `rgb(${r.map((x) => Math.round(x * 255)).join(",")})`).join(",")})"></i>
+      <i style="background:linear-gradient(90deg,${GERILME_RENKLERI.map((r) => `rgb(${r.map((x) => Math.round(x * 255)).join(",")})`).join(",")})"></i>
       <span>${u ? sayi(u[1], 2) : "—"}</span> MPa</div>
-    <label>Deforme ölçeği ×${c.olcek === null ? "—" : sayi(c.olcek, 1)}
-      <input id="analizKat" type="range" min="0" max="2" step="0.05" value="${D.kat}" aria-label="Deforme ölçeği çarpanı" /></label>
-    <dl class="bilgi"><dt>u_max</dt><dd>${sayi(c.u_max, 4)} mm (düğüm ${c.u_max_dugum})</dd>
-      <dt>σvM max</dt><dd>${sayi(c.vm_max, 2)} MPa (düğüm ${c.vm_max_dugum})</dd>
-      <dt>Güvenlik</dt><dd>${c.guvenlik === null ? "Re yok" : sayi(c.guvenlik, 3)}</dd>
-      <dt>Yük</dt><dd>${c.yuk.map((v) => sayi(v, 1)).join(", ")} N</dd>
-      <dt>Tepki</dt><dd>${c.tepki.map((v) => sayi(v, 1)).join(", ")} N</dd></dl>`;
+    <label class="an-alan"><span>Şekil değişimi ×${c.olcek === null ? "—" : sayi(c.olcek, 0)}</span>
+      <input id="analizKat" type="range" min="0" max="2" step="0.05" value="${D.kat}" aria-label="Şekil değişimi abartma çarpanı" /></label>
+    <dl class="kv"><dt>En büyük yer değiştirme</dt><dd>${sayi(c.u_max, 4)} mm</dd>
+      <dt>En büyük von Mises</dt><dd>${sayi(c.vm_max, 2)} MPa</dd>
+      <dt>Güvenlik katsayısı</dt><dd>${c.guvenlik === null ? "akma dayanımı yok" : sayi(c.guvenlik, 2)}</dd>
+      <dt>Yük toplamı</dt><dd>${c.yuk.map((v) => sayi(v, 1)).join(", ")} N</dd>
+      <dt>Mesnet tepkisi</dt><dd>${c.tepki.map((v) => sayi(v, 1)).join(", ")} N</dd></dl></section>`;
 }
 
 function bolmeCiz(): void {
@@ -652,13 +747,13 @@ function analitikTablosu(): string {
   const A = D.J!.analitik;
   const egri = D.J!.egriler[0];
   if (!A.length && !egri) return "";
-  return `<h3>Analitik karşılaştırma <small>(bilgi; FEM kanıtı SPEC 11–13 testleridir)</small></h3>
-    <table class="analitik"><thead><tr><th>Ad</th><th>Formül</th><th>Analitik</th><th>FEM</th><th>Fark</th></tr></thead>
+  return `<h3>Formülle karşılaştırma</h3>
+    <div class="an-tablo"><table class="analitik"><thead><tr><th>Ad</th><th>Formül</th><th>Analitik</th><th>FEM</th><th>Fark</th></tr></thead>
     <tbody>${A.map(
       (r) => `<tr><td>${kacis(r.ad)}</td><td>${kacis(r.formul)}</td><td>${sayi(r.deger, 4)} ${kacis(r.birim)}</td>
         <td>${r.fem === null ? "—" : sayi(r.fem, 4)}</td><td>${r.fark === null ? "—" : `${sayi(100 * r.fark, 1)} %`}</td></tr>`,
-    ).join("")}</tbody></table>
-    ${egri && D.J!.cozum ? `<button id="kirschSonda">${kacis(egri.ad)} boyunca sonda</button>` : ""}`;
+    ).join("")}</tbody></table></div>
+    ${egri && D.J!.cozum ? `<button id="kirschSonda" type="button" class="dugme">${kacis(egri.ad)} boyunca sonda</button>` : ""}`;
 }
 
 /** Basit SVG çizgi grafiği: seriler [x[], y[], bayrak?], eksen uçları verilir (hesap yok, ölçekleme). */
@@ -689,7 +784,7 @@ function grafik(seriler: { x: ArrayLike<number>; y: ArrayLike<number>; ic?: Uint
       d += `${kalem ? "L" : "M"}${X(s.x[i]).toFixed(1)},${Y(s.y[i]).toFixed(1)}`;
       kalem = true;
     }
-    const cizgi = s.sinif === "analitik" ? 'stroke="#c05621" stroke-dasharray="4 3"' : 'stroke="#2b6cb0"';
+    const cizgi = s.sinif === "analitik" ? 'stroke="#d6a54e" stroke-dasharray="4 3"' : 'stroke="#5cb8dc"';
     return `<path class="${s.sinif}" d="${d}" fill="none" stroke-width="1.5" ${cizgi} />`;
   });
   return `<figure class="grafik"><figcaption>${kacis(baslik)}</figcaption>
@@ -707,7 +802,7 @@ function grafik(seriler: { x: ArrayLike<number>; y: ArrayLike<number>; ic?: Uint
 
 function sondaGrafigi(): string {
   const S = D.sonda;
-  if (!S) return D.sondaModu ? `<p class="ipucu-metin">Sonda: parçada ${D.sondaBas ? "ikinci" : "ilk"} noktaya tıklayın.</p>` : "";
+  if (!S) return "";
   const uc = sondaOlcegi(S.deger, S.iceride);
   if (!uc) return "<p>Sonda çizgisi parçanın dışında kalıyor.</p>";
   const seriler: Parameters<typeof grafik>[0] = [{ x: S.s, y: S.deger, ic: S.iceride, sinif: "fem" }];
@@ -735,10 +830,10 @@ function yakinsamaGrafigi(): string {
   let g = "";
   if (tam.length >= 2) {
     const vm = tam.map((r) => r.vm_max!);
-    g = grafik([{ x: tam.map((r) => r.h), y: vm, sinif: "fem" }], [Math.min(...vm), Math.max(...vm)], "Güven halkası: σvM max – h", "mm", "MPa");
+    g = grafik([{ x: tam.map((r) => r.h), y: vm, sinif: "fem" }], [Math.min(...vm), Math.max(...vm)], "En büyük von Mises, eleman boyuna göre", "mm", "MPa");
   }
-  return `<h3>Yakınsama</h3><table class="analitik"><thead><tr><th>h</th><th>Düğüm</th><th>u_max</th><th>σvM max</th><th></th></tr></thead>
-    <tbody>${satirlar}</tbody></table>${g}`;
+  return `<h3>Yakınsama</h3><div class="an-tablo"><table class="analitik"><thead><tr><th>Boy</th><th>Düğüm</th><th>Yer değ.</th><th>von Mises</th><th></th></tr></thead>
+    <tbody>${satirlar}</tbody></table></div>${g}`;
 }
 
 function sondaModu(acik: boolean): void {
@@ -798,7 +893,7 @@ const analiz: EkranModulu = {
     K = k;
     solAlan = alan;
     mufettisAlan = document.createElement("div");
-    mufettisAlan.className = "analiz-mufettis";
+    $("#uygulama").dataset.serit = "yok"; // bu ekranda oynatılacak bir şey yok
     k.serit.bosalt();
     katman();
     const kancaAlanlari = {
@@ -834,11 +929,13 @@ const analiz: EkranModulu = {
         (govde.material as THREE.Material).dispose();
       }
       sondaCizgi?.geometry.dispose();
+      secimAgi?.geometry.dispose();
       K.sahne.katmanBirak(AD);
       K.rozet(AD, null);
     }
     govde = null;
     sondaCizgi = null;
+    secimAgi = null;
     K = null;
     solAlan = null;
     mufettisAlan = null;

@@ -9,11 +9,14 @@ SPEC 47c — Analiz ekranının örnek işleri (uydurma geometri; gizlilik kural
 - `konsol_kiris`: 200×20×20 çubuk; x = 0 yüzü tam mesnet; x = 200 yüzüne t = (0, 0, −2.5) MPa (P = 1000 N).
   Analitik: δ = P·L³/(3·E·I) ve Timoshenko δ_T.
 
-Rijit cisim kilidinin düzlemleri: ağda y = 50 çizgisinde düğüm olması garanti değildir (gmsh yüzü serbest
-ağlar), bu yüzden y = 50 düzleminin toleransı ağ boyunun yarısıdır (`tol_h` = 0.5): x = 0 yüzünde
-y = 50'ye en çok h/2 uzaklıktaki düğümler. Kilit yalnız rijit cisim hareketini tutar; yük yolunu değiştirmez.
+Örnekler tet10 (`order` = 2) ile açılır: h = 10'da kiriş sehimi Timoshenko'dan %0,7 sapar (tet4 h = 5: %16).
 
-Parçalar OCCT (build123d) ister; kurucular çağrılınca kurulur, import anında değil.
+Rijit cisim kilidinin düzlemleri: ağda y = 50 çizgisinde düğüm olması garanti değildir (gmsh yüzü serbest
+ağlar), bu yüzden y = 50 düzleminin toleransı düğüm aralığının yarısıdır (`tol_h` = 0.5; aralık
+tet4'te h, tet10'da h/2): x = 0 yüzünde y = 50'ye en çok yarım aralık uzaklıktaki düğümler. Kilit yalnız
+rijit cisim hareketini tutar; yük yolunu değiştirmez.
+
+Parçalar `geometry.features` (OCCT) ile kurucular çağrılınca kurulur, import anında değil.
 """
 
 from __future__ import annotations
@@ -44,22 +47,13 @@ def _duzlem(nokta, normal, L: float) -> dict:
     return {"nokta": [float(v) for v in nokta], "normal": [float(v) for v in normal], "tol": TOL_KUTU * L}
 
 
-def _kutu(a: float, b: float, c: float):
-    import build123d as bd
-
-    return bd.Box(a, b, c, align=(bd.Align.MIN,) * 3)
-
-
 def delikli_plaka() -> AnalizTanimi:
     """Delikli plaka örneği (seçimler ve kilitli koşullar dahil)."""
-    import build123d as bd
-
-    from geometry.part import Part
+    from geometry.features import block, hole
 
     W, L_, t, d = 100.0, 200.0, 5.0, 10.0
     r = d / 2.0
-    sekil = _kutu(L_, W, t) - bd.Pos(100.0, 50.0, t / 2.0) * bd.Cylinder(r, 2.0 * t)
-    parca = Part(sekil, name="delikli_plaka")
+    parca = hole(block(L_, W, t, name="delikli_plaka"), 100.0, 50.0, d)
     Lk = float(np.linalg.norm([L_, W, t]))
     sol = _duzlem((0, 0, 0), (-1, 0, 0), Lk)
     orta = {"nokta": [0.0, 50.0, 0.0], "normal": [0.0, 1.0, 0.0], "tol_h": 0.5}
@@ -101,9 +95,10 @@ def delikli_plaka() -> AnalizTanimi:
         ad="delikli_plaka",
         parca=parca,
         malzeme=CELIK,
-        h=5.0,
+        h=10.0,
+        order=2,
         Re=235.0,
-        refine=(Refine((100.0, 50.0, t / 2.0), 12.0, 1.25),),
+        refine=(Refine((100.0, 50.0, t / 2.0), 12.0, 2.5),),
         secimler=secimler,
         kosullar=kosullar,
         analitik=analitik,
@@ -113,11 +108,11 @@ def delikli_plaka() -> AnalizTanimi:
 
 def konsol_kiris() -> AnalizTanimi:
     """Konsol kiriş örneği (seçimler ve kilitli koşullar dahil)."""
-    from geometry.part import Part
+    from geometry.features import block
 
     L_, b, h = 200.0, 20.0, 20.0
     P = 1000.0
-    parca = Part(_kutu(L_, b, h), name="konsol_kiris")
+    parca = block(L_, b, h, name="konsol_kiris")
     Lk = float(np.linalg.norm([L_, b, h]))
     secimler = (
         Secim("s1", "duzlem", _duzlem((0, 0, 0), (-1, 0, 0), Lk), kilitli=True),
@@ -144,7 +139,8 @@ def konsol_kiris() -> AnalizTanimi:
         ad="konsol_kiris",
         parca=parca,
         malzeme=CELIK,
-        h=5.0,
+        h=10.0,
+        order=2,
         secimler=secimler,
         kosullar=kosullar,
         analitik=analitik,

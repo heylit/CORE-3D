@@ -19,19 +19,12 @@ const serit = new Serit($<HTMLCanvasElement>("#seritTuval"));
 
 let sekmeler: Sekme[] = [];
 let etkin: Sekme | null = null;
+let aciliyor = false; // etkin ekranın ac()'ı sürüyor
 let acilis = 0; // yarışan sekme değişimlerinde yalnız sonuncusu geçerli
 let kabukHazir = false;
 let dinamikKomutlar: Komut[] = [];
-/** SPEC 37 kabuğu (src/ekranlar/kabuk.ts) yüklendiyse paleti ve Ctrl kısayollarını o üstlenir. */
-let projeKabugu = false;
-
-interface KabukModulu {
-  baslat(kabuk: Kabuk, komutlar: () => Komut[], tazele: () => Promise<void>): void;
-  ekranDegisti(): Promise<void>;
-}
-
-// Dosya yoksa (SPEC 37 birleşmeden) eşleme boştur: kabuk yüklenmez, eski komut çubuğu çalışır.
-const KABUK_DOSYASI = import.meta.glob<KabukModulu>("./ekranlar/kabuk.ts");
+/** SPEC 37 kabuğu (src/ekranlar/kabuk.ts): proje çubuğu, komut paleti ve Ctrl kısayolları. */
+let kabukModulu: typeof import("./ekranlar/kabuk") | null = null;
 const rozetler = new Map<string, string>();
 
 // --------------------------------------------------------------------- test kancası
@@ -44,7 +37,10 @@ function freze<T>(alan: string, yedek: T): T {
 
 const kanca: TezgahKanca = {
   get hazir() {
-    if (!kabukHazir || !etkin) return false;
+    if (!kabukHazir || !etkin || aciliyor) return false;
+    // Adres başka ekranı gösteriyorsa (hashchange henüz işlenmedi) önceki ekranın sinyali geçmez.
+    const a = adresCoz();
+    if (a && a.ad !== etkin.ad) return false;
     const h = (kanca[etkin.ad] as Record<string, unknown> | undefined)?.hazir;
     return h === undefined ? true : h === true;
   },
@@ -147,13 +143,31 @@ function alanlariBosalt(): void {
     $(`#${id}`).replaceChildren();
   }
   $("#saat").innerHTML = "0:00 <span>/ 0:00</span>";
+  delete $("#uygulama").dataset.serit; // şeridi olmayan ekran ac()'ında "yok" yazar
 }
 
-function hataGoster(metin: string): void {
+/** Sol panelde açılamama nedeni ve yeniden deneme düğmesi. */
+function hataGoster(metin: string, yenidenDene: () => void): void {
   const d = document.createElement("div");
-  d.className = "yukleniyor";
+  d.className = "acilis-hatasi";
   d.setAttribute("role", "alert");
-  d.textContent = metin;
+  const p = document.createElement("p");
+  p.textContent = metin;
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "dugme";
+  b.textContent = "Yeniden dene";
+  b.addEventListener("click", yenidenDene);
+  d.append(p, b);
+  $("#sol").replaceChildren(d);
+}
+
+/** Ekran açılırken boş panel yerine bekleme satırı; ekran kendi panelini çizince kalkar. */
+function bekletGoster(s: Sekme): void {
+  const d = document.createElement("div");
+  d.className = "acilis-bekle";
+  d.setAttribute("role", "status");
+  d.textContent = `${s.baslik} yükleniyor…`;
   $("#sol").replaceChildren(d);
 }
 
@@ -183,157 +197,37 @@ async function ac(s: Sekme, secim?: string): Promise<void> {
     dinamikKomutlar = dinamikKomutlar.filter((k) => k.ekran !== onceki);
   }
   alanlariBosalt();
+  bekletGoster(s);
   etkin = s;
   sekmeleriCiz();
+  aciliyor = true;
   try {
     await s.modul!.ac($("#sol"), kabukFor(s.ad), secim);
   } catch (e) {
     if (no !== acilis) return;
-    hataGoster(`${s.baslik} açılamadı: ${e instanceof SunucuHatasi ? e.message : String(e)}`);
+    hataGoster(`${s.baslik} açılamadı: ${e instanceof SunucuHatasi ? e.message : String(e)}`, () => void ac(s, secim));
+  } finally {
+    if (no === acilis) aciliyor = false; // yalnız son açılış bayrağı indirir
   }
 }
 
-// --------------------------------------------------------------------- komut paleti
-
-interface Satir {
-  baslik: string;
-  aciklama: string;
-  dinamik: boolean;
-  calistir: () => void | Promise<void>;
-}
-
-const kucuk = (s: string) => s.toLocaleLowerCase("tr");
+// --------------------------------------------------------------------- komutlar
 
 function paletKomutlari(): Komut[] {
   return [...(etkin?.modul?.komutlar?.() ?? []), ...dinamikKomutlar.filter((k) => k.ekran === etkin?.ad)];
 }
 
-/** "çap 12": desenli komutun sözcüğü ya da anahtar kelimesi + sayı → sayıyla çalışan satır. */
-function satirlar(sorgu: string): Satir[] {
-  const K = paletKomutlari();
-  const out: Satir[] = [];
-  const m = /^\s*(.*?)\s*(-?\d+(?:[.,]\d+)?)\s*$/.exec(kucuk(sorgu));
-  if (m && m[1]) {
-    const soz = m[1];
-    const sayi = Number(m[2].replace(",", "."));
-    for (const k of K) {
-      if (!k.desen) continue;
-      const desenSoz = kucuk(k.desen.replace("<sayı>", "").trim());
-      if (desenSoz === soz || (k.anahtar_kelimeler ?? []).some((a) => kucuk(a) === soz)) {
-        out.push({
-          baslik: `${k.baslik.replace(/ \(.*\)$/, "")} = ${sayi}`,
-          aciklama: k.baslik,
-          dinamik: true,
-          calistir: () => k.calistir(sayi),
-        });
-      }
-    }
-  }
-  const q = kucuk(sorgu.trim());
-  for (const k of K) {
-    if (k.desen) continue; // sayı ister: yalnız sayıyla yazılınca listelenir
-    const ek = k.anahtar_kelimeler ?? [];
-    const metin = kucuk([k.baslik, ...ek, k.kisayol ?? ""].join(" "));
-    if (!q || metin.includes(q)) {
-      out.push({ baslik: k.baslik, aciklama: k.kisayol ?? ek[ek.length - 1] ?? "", dinamik: false, calistir: () => k.calistir() });
-    }
-  }
-  return out;
-}
-
-let paletSecili = 0;
-let paletListe: Satir[] = [];
-let paletOnceki: HTMLElement | null = null;
-
-const paletAcik = () => !$("#perde").hidden;
-
-function paletAc(): void {
-  paletOnceki = document.activeElement as HTMLElement | null;
-  $("#perde").hidden = false;
-  const g = $<HTMLInputElement>("#paletGirdi");
-  g.value = "";
-  g.placeholder = "Komut yaz: çap 12 · paso 2 · ilerleme 900 · cep · sona git";
-  paletSecili = 0;
-  paletDoldur();
-  g.focus();
-}
-
-function paletKapat(): void {
-  $("#perde").hidden = true;
-  paletOnceki?.focus();
-}
-
-function paletDoldur(): void {
-  paletListe = satirlar($<HTMLInputElement>("#paletGirdi").value);
-  paletSecili = Math.min(paletSecili, Math.max(paletListe.length - 1, 0));
-  const ul = $("#paletListe");
-  ul.replaceChildren(
-    ...paletListe.map((k, i) => {
-      const li = document.createElement("li");
-      li.setAttribute("role", "option");
-      li.dataset.i = String(i);
-      li.setAttribute("aria-selected", String(i === paletSecili));
-      if (k.dinamik) li.className = "dinamik";
-      const b = document.createElement("b");
-      b.textContent = k.baslik;
-      const s = document.createElement("span");
-      s.textContent = k.aciklama;
-      li.append(b, s);
-      return li;
-    }),
-  );
-  ul.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
-}
-
-function paletCalistir(i: number): void {
-  const k = paletListe[i];
-  paletKapat();
-  if (k) void Promise.resolve(k.calistir()).catch((e) => console.warn("Komut çalışmadı:", e));
-}
-
-$("#paletGirdi").addEventListener("input", () => {
-  paletSecili = 0;
-  paletDoldur();
-});
-$("#paletGirdi").addEventListener("keydown", (e) => {
-  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-    e.preventDefault();
-    const n = paletListe.length;
-    if (n) paletSecili = (paletSecili + (e.key === "ArrowDown" ? 1 : n - 1)) % n;
-    paletDoldur();
-  } else if (e.key === "Enter") {
-    e.preventDefault();
-    paletCalistir(paletSecili);
-  }
-});
-$("#paletListe").addEventListener("click", (e) => {
-  const li = (e.target as HTMLElement).closest<HTMLElement>("[data-i]");
-  if (li) paletCalistir(Number(li.dataset.i));
-});
-$("#perde").addEventListener("click", (e) => e.target === $("#perde") && paletKapat());
-$("#komutDugme").addEventListener("click", () => {
-  if (projeKabugu) window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ctrlKey: true }));
-  else paletAc();
-});
+$("#komutDugme").addEventListener("click", () => kabukModulu?.paletiAc());
 
 // --------------------------------------------------------------------- klavye (kabuk)
 
-// Kabuk dinleyicisi ekranlarınkinden önce kurulur: palet açıkken tuşlar ekranlara gitmez.
+// Ekranlarınkinden önce kurulur: açık palet ya da iletişim kutusu varken tuşlar ekranlara gitmez.
 document.addEventListener("keydown", (e) => {
-  if (projeKabugu && (e.ctrlKey || e.metaKey)) return; // Ctrl K/Z/Y/S/O kabuğundur
-  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "k") {
-    e.preventDefault();
-    e.stopImmediatePropagation();
-    if (paletAcik()) paletKapat();
-    else paletAc();
-    return;
-  }
-  if (paletAcik()) {
-    if (e.key === "Escape") paletKapat();
+  if (kabukModulu?.katmanAcik()) {
     e.stopImmediatePropagation();
     return;
   }
-  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.ctrlKey || e.metaKey || e.altKey) return; // Ctrl K/Z/Y/S/O kabuğundur
   const hedef = e.target as HTMLElement;
   if (hedef.matches("input, textarea, select") || hedef.isContentEditable) return;
   if (/^[0-9]$/.test(e.key)) {
@@ -353,12 +247,10 @@ function dongu(simdi: number): void {
   requestAnimationFrame(dongu);
 }
 
-/** SPEC 37 kabuğu varsa bir kez başlatılır; ekranların değişiklikleri ona bildirilir. */
+/** SPEC 37 kabuğu bir kez başlatılır; ekranların değişiklikleri ona bildirilir. */
 async function projeKabugunuBaslat(): Promise<void> {
-  const yukle = KABUK_DOSYASI["./ekranlar/kabuk.ts"];
-  if (!yukle) return;
-  const m = await yukle();
-  projeKabugu = true;
+  const m = await import("./ekranlar/kabuk");
+  kabukModulu = m;
   m.baslat(kabukFor("kabuk"), paletKomutlari, async () => {
     await etkin?.modul?.tazele?.();
   });
@@ -384,7 +276,7 @@ async function basla(): Promise<void> {
     await adresiUygula();
     kabukHazir = true;
   } catch (e) {
-    hataGoster(`Sunucuya ulaşılamadı: ${String(e)}`);
+    hataGoster(`Sunucuya ulaşılamadı. Tezgah penceresi açık mı? (${String(e)})`, () => location.reload());
   }
   requestAnimationFrame(dongu);
 }

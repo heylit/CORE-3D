@@ -6,8 +6,9 @@ Beklenen değerler köprüden değil, SPEC 11–13 fonksiyonlarından (`tet_mesh
 `on_cylinder`, `select_nodes`, `select_triangles`, `triangle_areas`, `triangle_normals`, `fix`,
 `add_traction`, `add_pressure`, `solve`, `nodal_stress_tensors`, `von_mises`, `principal_stresses`) ve kapalı
 formüllerden hesaplanır (`analiz_ortak`). Örnek işler OCCT + gmsh ister (`@occt`, `importorskip("gmsh")`);
-K17'nin doğrusal alan testi elle kurulmuş tet4 küpleriyle gmsh'sizdir. Gerilme tensörü sırası core sırasıdır:
-(xx, yy, zz, xy, xz, yz).
+K17'nin doğrusal alan testi elle kurulmuş tet4 ve tet10 küpleriyle gmsh'sizdir. Örnekler tet10 ile açılır
+(SPEC 67a; kullanıcı kararı 2026-12-26), tet4 seçenek olarak kalır ve ayrıca sınanır. Gerilme tensörü sırası
+core sırasıdır: (xx, yy, zz, xy, xz, yz).
 """
 
 from __future__ import annotations
@@ -22,6 +23,7 @@ import pytest
 pytest.importorskip("fastapi", reason="[web] kurulu değil (pip install -e .[web])")
 
 from core.model import Material, ModelError  # noqa: E402
+from tests.benchmarks.tet10_ag import KENARLAR, kutu_agi10  # noqa: E402
 from tests.benchmarks.tet_ag import kutu_agi  # noqa: E402
 from tests.tezgah.ekranlar import analiz_ortak as o  # noqa: E402
 from tezgah.ekranlar import _analiz_kopru as ak  # noqa: E402
@@ -95,13 +97,24 @@ def test_ornek_tanimlari():
 # ---------------------------------------------------------------- K14: ağ
 
 
+@pytest.mark.parametrize("order", [2, 1], ids=["tet10", "tet4"])
 @pytest.mark.occt
-def test_ag(plaka):
-    t, ag, _, _ = plaka()
+def test_ag(plaka, order):
+    if order == 2:
+        t, ag, _, _ = plaka()
+    else:
+        t = dataclasses.replace(o.ornek("delikli_plaka"), order=order)
+        ag = ak.ag_kur(t)
+    assert t.order == order
     m, ids, X, tris = o.ag_modeli(t)
+    assert {e.type for e in m.elements} == {"tet10" if order == 2 else "tet4"}
     assert np.array_equal(np.asarray(ag.kimlik), ids)
     assert np.array_equal(np.asarray(ag.X, dtype=float), X)
-    assert np.array_equal(np.asarray(ag.ucgenler), tris)
+    if order == 1:
+        assert np.array_equal(np.asarray(ag.ucgenler), tris)
+    else:  # 4 düz üçgenin kendi sırası serbest; küme, dönüş yönü ve tekrar sayısı değil
+        assert np.asarray(ag.ucgenler).shape == tris.shape
+        assert o.ucgen_kumesi(ag.ucgenler) == o.ucgen_kumesi(tris)
     assert ag.hacim == pytest.approx(o.eleman_hacmi(m), rel=1e-12)
     assert ag.L_kutu == pytest.approx(o.L_kutu(t.parca), rel=1e-12)
 
@@ -110,13 +123,13 @@ def test_ag(plaka):
     assert d["dugum"].dtype == np.float32 and np.array_equal(d["dugum"], X.astype(np.float32))
     assert d["kimlik"].dtype == np.int32 and np.array_equal(d["kimlik"], ids.astype(np.int32))
     sira = {int(k): i for i, k in enumerate(ids)}
-    beklenen = np.vectorize(sira.__getitem__)(tris).astype(np.uint32)
+    beklenen = np.vectorize(sira.__getitem__)(np.asarray(ag.ucgenler)).astype(np.uint32)
     assert d["ucgen"].dtype == np.uint32 and np.array_equal(d["ucgen"], beklenen)
 
     J = o.jt(ak.analiz_json(t, ag))
     assert J["sema"] == 1 and J["ad"] == "delikli_plaka"
     assert (J["ag"]["dugum"], J["ag"]["eleman"]) == (len(ids), len(m.elements))
-    assert J["ag"]["h"] == t.h
+    assert J["ag"]["h"] == t.h and J["ag"]["order"] == order
     assert J["ag"]["hacim"] == pytest.approx(o.eleman_hacmi(m), rel=1e-12)
     assert J["parca"]["hacim"] == pytest.approx(t.parca.volume, rel=1e-12)
     assert (J["malzeme"]["E"], J["malzeme"]["nu"], J["malzeme"]["Re"]) == (210_000.0, 0.3, 235.0)
@@ -124,6 +137,32 @@ def test_ag(plaka):
     K = J["kontroller"]
     assert o.kontrol(K, "ag_hacmi")["durum"] == "tamam"
     assert not o.kimlikler(K) & {"denge", "akma", "analitik_sapma", "yakinsama"}  # çözüm yok: sahte tamam yok
+
+
+@pytest.mark.occt
+def test_cizim_yuzeyi_tet10(plaka):
+    """6 düğümlü her sınır üçgeni 4 düz üçgen olur; kenar düğümleri dahil hiçbir düğüm eksik kalmaz."""
+    from mesh import boundary_triangles
+
+    t, ag, _, _ = plaka()
+    m, _, X, _ = o.ag_modeli(t)
+    T6 = boundary_triangles(m)
+    assert T6.shape[1] == 6
+    U = np.asarray(ag.ucgenler)
+    assert U.shape == (4 * len(T6), 3)
+    assert set(U.ravel().tolist()) == set(T6.ravel().tolist())
+
+    # Kapalı ve yönlü yüzey: her yönlü kenar bir kez, tersi de bir kez (delik ya da çakışan üçgen yok).
+    yonlu = np.concatenate([U[:, [0, 1]], U[:, [1, 2]], U[:, [2, 0]]])
+    kume = set(map(tuple, yonlu.tolist()))
+    assert len(kume) == len(yonlu)
+    assert kume == {(b, a) for a, b in kume}
+
+    # Dış normal: diverjans teoremiyle V = Σ x_a · (x_b × x_c) / 6 > 0, düz üçgenli yüzeyin hacmi parçanınki
+    # (delik çokgenleşir; 1e-3, K14 ag_hacmi eşiğinin onda biri).
+    P = X[np.searchsorted(np.asarray(ag.kimlik), U)]
+    V = float(np.einsum("ij,ij->i", P[:, 0], np.cross(P[:, 1], P[:, 2])).sum() / 6.0)
+    assert V == pytest.approx(200 * 100 * 5 - math.pi * 5**2 * 5, rel=1e-3)
 
 
 # ---------------------------------------------------------------- K15: seçim
@@ -135,7 +174,8 @@ def test_secim_duzlem(plaka):
     from mesh import on_plane, select_nodes, select_triangles, triangle_areas, triangle_normals
 
     t, ag, _, _ = plaka()
-    m, ids, X, tris = o.ag_modeli(t)
+    m, ids, X, _ = o.ag_modeli(t)
+    tris = np.asarray(ag.ucgenler)  # tıklanan üçgenin indeksi çizilen yüzeydedir
     X_id = dict(zip(ids.tolist(), X, strict=True))
     j = _ucgen_x(X_id, tris, 200.0)
     s = ak.ucgen_secimi(t, ag, j)
@@ -157,6 +197,7 @@ def test_secim_duzlem(plaka):
     yeni = J["secimler"][-1]
     assert yeni["kimlik"] == s.kimlik and yeni["tur"] == "duzlem"
     assert yeni["dugumler"] == list(dugum)
+    assert o.ucgen_kumesi(yeni["ucgenler"]) == o.ucgen_kumesi(o.duz_ucgenler(U))  # çizilen (düz) üçgenler
     assert yeni["alan"] == pytest.approx(500.0, rel=1e-9)
 
 
@@ -369,6 +410,50 @@ def test_sonda_dogrusal_alan(bolum, kaydirma):
     assert ic.tolist() == [1] * n
 
 
+@pytest.mark.parametrize("bolum, kaydirma", [(1, 0.0), (3, 0.2)], ids=["6_tet_kup", "duzensiz_kup"])
+def test_sonda_tet10(bolum, kaydirma):
+    """tet10 ara değeri ikinci dereceye kadar tam (düz kenar): doğrusal ve karesel alan 1e-9.
+
+    Karesel alan, kenar düğümlerini atlayan (yalnız 4 köşeli) bir sondayı yakalar; doğrusal alan yakalayamaz.
+    """
+    m = kutu_agi10(10.0, 10.0, 10.0, bolum, bolum, bolum, CELIK, kaydirma=kaydirma, tohum=3)
+    X = np.array([[n.x, n.y, n.z] for n in m.nodes])
+    p0, p1, n = np.array([1.0, 2.0, 3.0]), np.array([9.0, 7.0, 4.0]), 11
+    P = p0 + np.linspace(0.0, 1.0, n)[:, None] * (p1 - p0)
+    for f in (
+        lambda Q: 3.0 + 2.0 * Q[..., 0] - Q[..., 1] + 0.5 * Q[..., 2],
+        lambda Q: 1.0 + Q[..., 0] ** 2 - 0.5 * Q[..., 0] * Q[..., 1] + 0.3 * Q[..., 2] ** 2 - Q[..., 1],
+    ):
+        s, d, ic = ak.sonda_degerleri(m, f(X), p0, p1, n)
+        assert ic.tolist() == [1] * n
+        assert s == pytest.approx(np.linspace(0.0, 1.0, n) * np.linalg.norm(p1 - p0), abs=1e-12)
+        assert d == pytest.approx(f(P), abs=1e-9)
+
+
+def test_sonda_tet10_egri_kenar():
+    """Eğri kenarlı tet10: izoparametrik eşleme doğrusal alanı yine tam verir (Σ N_a x_a = x), 1e-9.
+
+    İç kenar düğümleri ±0.15 mm kaydırılır (kenar boyu ≥ 10/3 mm). Ters eşlemeyi düz kenarlı sayan bir sonda
+    burada yanılır.
+    """
+    m = kutu_agi10(10.0, 10.0, 10.0, 3, 3, 3, CELIK)
+    kenar = {e.nodes[4 + a] for e in m.elements for a in range(len(KENARLAR))}
+    rng = np.random.default_rng(7)
+    for nd in m.nodes:
+        if nd.id in kenar and all(1e-6 < x < 10.0 - 1e-6 for x in (nd.x, nd.y, nd.z)):
+            nd.x, nd.y, nd.z = np.array([nd.x, nd.y, nd.z]) + rng.uniform(-0.15, 0.15, 3)
+    X = np.array([[n.x, n.y, n.z] for n in m.nodes])
+
+    def f(Q):
+        return 3.0 + 2.0 * Q[..., 0] - Q[..., 1] + 0.5 * Q[..., 2]
+
+    p0, p1, n = np.array([1.0, 2.0, 3.0]), np.array([9.0, 7.0, 4.0]), 41
+    _, d, ic = ak.sonda_degerleri(m, f(X), p0, p1, n)
+    assert ic.tolist() == [1] * n
+    P = p0 + np.linspace(0.0, 1.0, n)[:, None] * (p1 - p0)
+    assert d == pytest.approx(f(P), abs=1e-9)
+
+
 def test_sonda_parca_disi():
     """Parça dışındaki noktada bayrak 0 ve değer 0 (sahte sayı yok); kenardaki nokta içeride."""
     m = kutu_agi(10.0, 10.0, 10.0, 1, 1, 1, CELIK)
@@ -501,6 +586,30 @@ def test_analitik_satirlari(plaka, kiris):
     tp, _, _, _ = plaka()
     kt = [r for r in o.jt(ak.analitik_satirlari(tp, None)) if round(r["deger"], 3) == 3.032]
     assert kt, "delikli_plaka Heywood Kt_g satırı"
+
+
+@pytest.mark.occt
+def test_konsol_uc_sehimi(kiris):
+    """Örnek tet10 ile açılır ve uç sehimi Timoshenko'ya %1 içinde (kullanıcı kararı; tet4 kilitleniyordu).
+
+    δ_T = P L³/(3 E I) + P L/(κ G A); P = 2.5·20·20 = 1000 N, L = 200, I = 20⁴/12, κ = 5/6, A = 400,
+    G = E/(2(1 + ν)). Uç sehimi: x = 200 yüzündeki düğümlerin −uz ortalaması, SPEC 11 çözümünden.
+    """
+    t, ag, m, (u, _, _, _, _) = kiris()
+    assert t.order == 2 and {e.type for e in m.elements} == {"tet10"}
+    E, nu = t.malzeme.E, t.malzeme.nu
+    dT = 1000.0 * 200.0**3 / (3 * E * 20.0**4 / 12) + 1000.0 * 200.0 / (5 / 6 * E / (2 * (1 + nu)) * 400.0)
+    X = np.array([[n.x, n.y, n.z] for n in m.nodes])
+    uc = np.abs(X[:, 0] - 200.0) <= 1e-6
+    assert uc.any()
+    assert -u[uc, 2].mean() == pytest.approx(dT, rel=0.01)
+
+    # ekranın gösterdiği sayı da: Timoshenko satırının farkı
+    satir = [
+        r for r in o.jt(ak.analitik_satirlari(t, ak.coz(t, ag))) if r["deger"] == pytest.approx(dT, rel=1e-12)
+    ]
+    assert len(satir) == 1 and satir[0]["fem"] is not None
+    assert abs(satir[0]["fem"] / dT - 1.0) <= 0.01
 
 
 # ---------------------------------------------------------------- K19: yakınsama

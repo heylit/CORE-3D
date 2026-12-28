@@ -173,11 +173,19 @@ def _yol(op) -> Toolpath:
     raise CamError(f"Denetlenemeyen op tipi: {type(op).__name__}")
 
 
-def check_setup(setup: Setup, ops: list[Toolpath], h: float = SAMPLE_STEP) -> None:
-    """Bağlamaya çarpma, ham malzeme altına inme, kesici boydan derin kesim → CamError."""
-    _sonlu("Bağlama denetimi", h=h)
+def check_setup(
+    setup: Setup, ops: list[Toolpath], h: float = SAMPLE_STEP, *, alt_bosluk: float = 0.0
+) -> None:
+    """Bağlamaya çarpma, ham malzeme altına inme, kesici boydan derin kesim → CamError.
+
+    `alt_bosluk` [mm] (AT2): stok tabanının altındaki serbest boşluk;
+    frezede z ≥ stock.zmin − alt_bosluk serbesttir.
+    """
+    _sonlu("Bağlama denetimi", h=h, alt_bosluk=alt_bosluk)
     if h <= 0:
         raise CamError(f"Bağlama denetimi: örnekleme adımı pozitif olmalı (h={h})")
+    if alt_bosluk < 0:
+        raise CamError(f"Bağlama denetimi: alt_bosluk negatif olamaz ({alt_bosluk})")
     stock = setup.stock
     for op in ops:
         tp = _yol(op)
@@ -196,10 +204,11 @@ def check_setup(setup: Setup, ops: list[Toolpath], h: float = SAMPLE_STEP) -> No
                 )
         if not isinstance(tool, Tool):
             continue
-        if isinstance(stock, Stock) and P[:, 2].min() < stock.zmin - 1e-9:
+        z_alt = stock.zmin - alt_bosluk if isinstance(stock, Stock) else None
+        if z_alt is not None and P[:, 2].min() < z_alt - 1e-9:
             q = P[np.argmin(P[:, 2])]
             raise CamError(
-                f"Op '{tp.name}': ham malzemenin altına iniyor (z = {q[2]:g} < {stock.zmin:g}),"
+                f"Op '{tp.name}': ham malzemenin altına iniyor (z = {q[2]:g} < {z_alt:g}),"
                 f" nokta ({q[0]:g}, {q[1]:g}, {q[2]:g})"
             )
         kesme = [p for t, p in ornek if t is not MoveType.RAPID]

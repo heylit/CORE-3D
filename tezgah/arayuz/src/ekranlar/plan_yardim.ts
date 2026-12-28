@@ -25,6 +25,8 @@ const METIN: Readonly<Record<string, string>> = {
   ustten_erisilemez: "Delik ekseni −Z değil: üstten erişilemez",
   havsa_takimi_yok: "Havşa takımı yok: delik açılır, havşa açılmaz",
   kilavuz_cevrimi_yok: "Kılavuz çevrimi (G84) yok: yalnız kılavuz matkabı deliği açılır",
+  kilavuz_takimi_yok: "Bu diş için uygun kılavuz yok: yalnız kılavuz matkabı deliği açılır",
+  dis_derinligi_yetmiyor: "Delik, diş boyu ve kılavuz giriş payı için yeterince derin değil",
   baglama_carpismasi: "İşlem bağlama elemanına çarpıyor",
   on_delik_yok: "Ham malzeme dolu: iç profil için ön delik yok",
   genel_girinti: "Profilli kanal işlemi yok",
@@ -32,6 +34,8 @@ const METIN: Readonly<Record<string, string>> = {
   yan_paso_kisildi: "Yan paso kısıldı",
   delik_tasma_kisildi: "Delik taşması kısıldı",
   ikinci_baglama: "Alt yüz için ikinci bağlama",
+  uc_acisi_yok: "Matkabın uç açısı bilinmiyor: taşma uç konisi olmadan hesaplandı",
+  alt_bosluk_kullanildi: "Delik, parça altındaki boşluğa iner (stok tabanının altına)",
 };
 
 /** SPEC 29 §1 gerekçe ve not kodu → düz Türkçe metin. Bilinmeyen kod → Error (sessiz yok). */

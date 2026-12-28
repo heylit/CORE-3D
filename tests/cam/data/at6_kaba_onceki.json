@@ -1,0 +1,3188 @@
+{
+ "plan_dis_kaba": {
+  "name": "02-dis_kaba-T21",
+  "tool": {
+   "id": 21,
+   "name": "dis-kaba",
+   "kind": "tornalama",
+   "nose_r": 0.8,
+   "tip": 3,
+   "kappa_r": 93,
+   "eps_r": 80,
+   "width": 0.0,
+   "cutting": {
+    "al": {
+     "Vc": 250,
+     "fz": null,
+     "fn": 0.25,
+     "ap": 2,
+     "ae": null
+    }
+   },
+   "edge_len": 12.0,
+   "holder": null
+  },
+  "start": [
+   17.0,
+   0.0,
+   61.0
+  ],
+  "rpm": 3000,
+  "plane": "G18",
+  "feed_mode": "G95",
+  "css": 250,
+  "frame": null,
+  "coord": "kartezyen",
+  "cyl_r": null,
+  "station": null,
+  "meta": null,
+  "moves": [
+   {
+    "type": "G0",
+    "end": [
+     14.0,
+     0.0,
+     61.0
+    ],
+    "feed": null,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     14.0,
+     0.0,
+     20.2
+    ],
+    "feed": 0.25,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     14.5,
+     0.0,
+     20.7
+    ],
+    "feed": 0.25,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G0",
+    "end": [
+     14.5,
+     0.0,
+     61.0
+    ],
+    "feed": null,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G0",
+    "end": [
+     12.0,
+     0.0,
+     61.0
+    ],
+    "feed": null,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     12.0,
+     0.0,
+     20.2
+    ],
+    "feed": 0.25,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     12.5,
+     0.0,
+     20.7
+    ],
+    "feed": 0.25,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G0",
+    "end": [
+     12.5,
+     0.0,
+     61.0
+    ],
+    "feed": null,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G0",
+    "end": [
+     10.0,
+     0.0,
+     61.0
+    ],
+    "feed": null,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     10.0,
+     0.0,
+     59.800000000000004
+    ],
+    "feed": 0.25,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     10.5,
+     0.0,
+     60.300000000000004
+    ],
+    "feed": 0.25,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G0",
+    "end": [
+     10.5,
+     0.0,
+     61.0
+    ],
+    "feed": null,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G0",
+    "end": [
+     8.0,
+     0.0,
+     61.0
+    ],
+    "feed": null,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     8.0,
+     0.0,
+     60.2
+    ],
+    "feed": 0.25,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     8.5,
+     0.0,
+     60.7
+    ],
+    "feed": 0.25,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G0",
+    "end": [
+     8.5,
+     0.0,
+     61.0
+    ],
+    "feed": null,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G0",
+    "end": [
+     6.0,
+     0.0,
+     61.0
+    ],
+    "feed": null,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     6.0,
+     0.0,
+     60.2
+    ],
+    "feed": 0.25,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     6.5,
+     0.0,
+     60.7
+    ],
+    "feed": 0.25,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G0",
+    "end": [
+     6.5,
+     0.0,
+     61.0
+    ],
+    "feed": null,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G0",
+    "end": [
+     4.0,
+     0.0,
+     61.0
+    ],
+    "feed": null,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     4.0,
+     0.0,
+     60.2
+    ],
+    "feed": 0.25,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     4.5,
+     0.0,
+     60.7
+    ],
+    "feed": 0.25,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G0",
+    "end": [
+     4.5,
+     0.0,
+     61.0
+    ],
+    "feed": null,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G0",
+    "end": [
+     1.9999999999999998,
+     0.0,
+     61.0
+    ],
+    "feed": null,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     1.9999999999999998,
+     0.0,
+     60.2
+    ],
+    "feed": 0.25,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     2.5,
+     0.0,
+     60.7
+    ],
+    "feed": 0.25,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G0",
+    "end": [
+     2.5,
+     0.0,
+     61.0
+    ],
+    "feed": null,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G0",
+    "end": [
+     -0.8,
+     0.0,
+     61.0
+    ],
+    "feed": null,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     -0.8,
+     0.0,
+     60.2
+    ],
+    "feed": 0.25,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     9.2,
+     0.0,
+     60.2
+    ],
+    "feed": 0.25,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G3",
+    "end": [
+     10.2,
+     0.0,
+     59.2
+    ],
+    "feed": 0.25,
+    "center": [
+     9.2,
+     59.2
+    ],
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     10.2,
+     0.0,
+     20.2
+    ],
+    "feed": 0.25,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     14.2,
+     0.0,
+     20.2
+    ],
+    "feed": 0.25,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G3",
+    "end": [
+     15.2,
+     0.0,
+     19.2
+    ],
+    "feed": 0.25,
+    "center": [
+     14.2,
+     19.2
+    ],
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     15.2,
+     0.0,
+     0.19999999999999996
+    ],
+    "feed": 0.25,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     17.0,
+     0.0,
+     0.19999999999999996
+    ],
+    "feed": 0.25,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G0",
+    "end": [
+     17.0,
+     0.0,
+     61.0
+    ],
+    "feed": null,
+    "center": null,
+    "axis": null,
+    "c": null
+   }
+  ]
+ },
+ "dis": {
+  "name": "kaba",
+  "tool": {
+   "id": 21,
+   "name": "dis-kaba",
+   "kind": "tornalama",
+   "nose_r": 0.8,
+   "tip": 3,
+   "kappa_r": 93,
+   "eps_r": 80,
+   "width": 0.0,
+   "cutting": {
+    "al": {
+     "Vc": 250,
+     "fz": null,
+     "fn": 0.25,
+     "ap": 2,
+     "ae": null
+    }
+   },
+   "edge_len": 12.0,
+   "holder": null
+  },
+  "start": [
+   17.0,
+   0.0,
+   61.0
+  ],
+  "rpm": 3000.0,
+  "plane": "G18",
+  "feed_mode": "G95",
+  "css": null,
+  "frame": null,
+  "coord": "kartezyen",
+  "cyl_r": null,
+  "station": null,
+  "meta": null,
+  "moves": [
+   {
+    "type": "G0",
+    "end": [
+     14.0,
+     0.0,
+     61.0
+    ],
+    "feed": null,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     14.0,
+     0.0,
+     20.2
+    ],
+    "feed": 0.25,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     14.5,
+     0.0,
+     20.7
+    ],
+    "feed": 0.25,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G0",
+    "end": [
+     14.5,
+     0.0,
+     61.0
+    ],
+    "feed": null,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G0",
+    "end": [
+     12.0,
+     0.0,
+     61.0
+    ],
+    "feed": null,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     12.0,
+     0.0,
+     20.2
+    ],
+    "feed": 0.25,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     12.5,
+     0.0,
+     20.7
+    ],
+    "feed": 0.25,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G0",
+    "end": [
+     12.5,
+     0.0,
+     61.0
+    ],
+    "feed": null,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G0",
+    "end": [
+     10.0,
+     0.0,
+     61.0
+    ],
+    "feed": null,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     10.0,
+     0.0,
+     59.800000000000004
+    ],
+    "feed": 0.25,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     10.5,
+     0.0,
+     60.300000000000004
+    ],
+    "feed": 0.25,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G0",
+    "end": [
+     10.5,
+     0.0,
+     61.0
+    ],
+    "feed": null,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G0",
+    "end": [
+     8.0,
+     0.0,
+     61.0
+    ],
+    "feed": null,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     8.0,
+     0.0,
+     60.2
+    ],
+    "feed": 0.25,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     8.5,
+     0.0,
+     60.7
+    ],
+    "feed": 0.25,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G0",
+    "end": [
+     8.5,
+     0.0,
+     61.0
+    ],
+    "feed": null,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G0",
+    "end": [
+     6.0,
+     0.0,
+     61.0
+    ],
+    "feed": null,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     6.0,
+     0.0,
+     60.2
+    ],
+    "feed": 0.25,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     6.5,
+     0.0,
+     60.7
+    ],
+    "feed": 0.25,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G0",
+    "end": [
+     6.5,
+     0.0,
+     61.0
+    ],
+    "feed": null,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G0",
+    "end": [
+     4.0,
+     0.0,
+     61.0
+    ],
+    "feed": null,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     4.0,
+     0.0,
+     60.2
+    ],
+    "feed": 0.25,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     4.5,
+     0.0,
+     60.7
+    ],
+    "feed": 0.25,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G0",
+    "end": [
+     4.5,
+     0.0,
+     61.0
+    ],
+    "feed": null,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G0",
+    "end": [
+     1.9999999999999998,
+     0.0,
+     61.0
+    ],
+    "feed": null,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     1.9999999999999998,
+     0.0,
+     60.2
+    ],
+    "feed": 0.25,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     2.5,
+     0.0,
+     60.7
+    ],
+    "feed": 0.25,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G0",
+    "end": [
+     2.5,
+     0.0,
+     61.0
+    ],
+    "feed": null,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G0",
+    "end": [
+     -0.8,
+     0.0,
+     61.0
+    ],
+    "feed": null,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     -0.8,
+     0.0,
+     60.2
+    ],
+    "feed": 0.25,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     9.2,
+     0.0,
+     60.2
+    ],
+    "feed": 0.25,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G3",
+    "end": [
+     10.2,
+     0.0,
+     59.2
+    ],
+    "feed": 0.25,
+    "center": [
+     9.2,
+     59.2
+    ],
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     10.2,
+     0.0,
+     20.2
+    ],
+    "feed": 0.25,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     14.2,
+     0.0,
+     20.2
+    ],
+    "feed": 0.25,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G3",
+    "end": [
+     15.2,
+     0.0,
+     19.2
+    ],
+    "feed": 0.25,
+    "center": [
+     14.2,
+     19.2
+    ],
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     15.2,
+     0.0,
+     0.19999999999999996
+    ],
+    "feed": 0.25,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     17.0,
+     0.0,
+     0.19999999999999996
+    ],
+    "feed": 0.25,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G0",
+    "end": [
+     17.0,
+     0.0,
+     61.0
+    ],
+    "feed": null,
+    "center": null,
+    "axis": null,
+    "c": null
+   }
+  ]
+ },
+ "ic": {
+  "name": "kaba",
+  "tool": {
+   "id": 24,
+   "name": "ic-kaba",
+   "kind": "ic_tornalama",
+   "nose_r": 0.4,
+   "tip": 2,
+   "kappa_r": 95,
+   "eps_r": 80,
+   "width": 0.0,
+   "cutting": {
+    "al": {
+     "Vc": 200,
+     "fz": null,
+     "fn": 0.15,
+     "ap": 1,
+     "ae": null
+    }
+   },
+   "edge_len": 6.0,
+   "holder": null
+  },
+  "start": [
+   4.0,
+   0.0,
+   61.0
+  ],
+  "rpm": 3000.0,
+  "plane": "G18",
+  "feed_mode": "G95",
+  "css": null,
+  "frame": null,
+  "coord": "kartezyen",
+  "cyl_r": null,
+  "station": null,
+  "meta": null,
+  "moves": [
+   {
+    "type": "G0",
+    "end": [
+     6.0,
+     0.0,
+     61.0
+    ],
+    "feed": null,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     6.0,
+     0.0,
+     40.2
+    ],
+    "feed": 0.15,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     5.5,
+     0.0,
+     40.7
+    ],
+    "feed": 0.15,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G0",
+    "end": [
+     5.5,
+     0.0,
+     61.0
+    ],
+    "feed": null,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G0",
+    "end": [
+     7.0,
+     0.0,
+     61.0
+    ],
+    "feed": null,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     7.0,
+     0.0,
+     60.04721359549996
+    ],
+    "feed": 0.15,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     6.5,
+     0.0,
+     60.54721359549996
+    ],
+    "feed": 0.15,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G0",
+    "end": [
+     6.5,
+     0.0,
+     61.0
+    ],
+    "feed": null,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G0",
+    "end": [
+     8.0,
+     0.0,
+     61.0
+    ],
+    "feed": null,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     8.0,
+     0.0,
+     60.2
+    ],
+    "feed": 0.15,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     7.5,
+     0.0,
+     60.7
+    ],
+    "feed": 0.15,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G0",
+    "end": [
+     7.5,
+     0.0,
+     61.0
+    ],
+    "feed": null,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G0",
+    "end": [
+     9.0,
+     0.0,
+     61.0
+    ],
+    "feed": null,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     9.0,
+     0.0,
+     60.2
+    ],
+    "feed": 0.15,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     8.5,
+     0.0,
+     60.7
+    ],
+    "feed": 0.15,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G0",
+    "end": [
+     8.5,
+     0.0,
+     61.0
+    ],
+    "feed": null,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G0",
+    "end": [
+     10.0,
+     0.0,
+     61.0
+    ],
+    "feed": null,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     10.0,
+     0.0,
+     60.2
+    ],
+    "feed": 0.15,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     9.5,
+     0.0,
+     60.7
+    ],
+    "feed": 0.15,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G0",
+    "end": [
+     9.5,
+     0.0,
+     61.0
+    ],
+    "feed": null,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G0",
+    "end": [
+     11.0,
+     0.0,
+     61.0
+    ],
+    "feed": null,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     11.0,
+     0.0,
+     60.2
+    ],
+    "feed": 0.15,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     10.5,
+     0.0,
+     60.7
+    ],
+    "feed": 0.15,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G0",
+    "end": [
+     10.5,
+     0.0,
+     61.0
+    ],
+    "feed": null,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G0",
+    "end": [
+     12.4,
+     0.0,
+     61.0
+    ],
+    "feed": null,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     12.4,
+     0.0,
+     60.2
+    ],
+    "feed": 0.15,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     7.4,
+     0.0,
+     60.2
+    ],
+    "feed": 0.15,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G2",
+    "end": [
+     6.800000000000001,
+     0.0,
+     59.6
+    ],
+    "feed": 0.15,
+    "center": [
+     7.4,
+     59.6
+    ],
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     6.800000000000001,
+     0.0,
+     40.2
+    ],
+    "feed": 0.15,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     5.4,
+     0.0,
+     40.2
+    ],
+    "feed": 0.15,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     4.0,
+     0.0,
+     40.2
+    ],
+    "feed": 0.15,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G0",
+    "end": [
+     4.0,
+     0.0,
+     61.0
+    ],
+    "feed": null,
+    "center": null,
+    "axis": null,
+    "c": null
+   }
+  ]
+ },
+ "s20_omuz": {
+  "name": "kaba",
+  "tool": {
+   "id": 1,
+   "name": "T",
+   "kind": "tornalama",
+   "nose_r": 0.8,
+   "tip": 3,
+   "kappa_r": 93.0,
+   "eps_r": 55.0,
+   "width": 0.0,
+   "cutting": {},
+   "edge_len": null,
+   "holder": null
+  },
+  "start": [
+   26.0,
+   0.0,
+   1.0
+  ],
+  "rpm": 2000.0,
+  "plane": "G18",
+  "feed_mode": "G95",
+  "css": 180.0,
+  "frame": null,
+  "coord": "kartezyen",
+  "cyl_r": null,
+  "station": null,
+  "meta": null,
+  "moves": [
+   {
+    "type": "G0",
+    "end": [
+     22.06,
+     0.0,
+     1.0
+    ],
+    "feed": null,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     22.06,
+     0.0,
+     -39.699999999999996
+    ],
+    "feed": 0.2,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     22.56,
+     0.0,
+     -39.199999999999996
+    ],
+    "feed": 0.2,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G0",
+    "end": [
+     22.56,
+     0.0,
+     1.0
+    ],
+    "feed": null,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G0",
+    "end": [
+     19.12,
+     0.0,
+     1.0
+    ],
+    "feed": null,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     19.12,
+     0.0,
+     -39.699999999999996
+    ],
+    "feed": 0.2,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     19.62,
+     0.0,
+     -39.199999999999996
+    ],
+    "feed": 0.2,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G0",
+    "end": [
+     19.62,
+     0.0,
+     1.0
+    ],
+    "feed": null,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G0",
+    "end": [
+     16.18,
+     0.0,
+     1.0
+    ],
+    "feed": null,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     16.18,
+     0.0,
+     -20.300400160128127
+    ],
+    "feed": 0.2,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     16.68,
+     0.0,
+     -19.800400160128127
+    ],
+    "feed": 0.2,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G0",
+    "end": [
+     16.68,
+     0.0,
+     1.0
+    ],
+    "feed": null,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G0",
+    "end": [
+     13.24,
+     0.0,
+     1.0
+    ],
+    "feed": null,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     13.24,
+     0.0,
+     -19.7
+    ],
+    "feed": 0.2,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     13.74,
+     0.0,
+     -19.2
+    ],
+    "feed": 0.2,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G0",
+    "end": [
+     13.74,
+     0.0,
+     1.0
+    ],
+    "feed": null,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G0",
+    "end": [
+     10.299999999999999,
+     0.0,
+     1.0
+    ],
+    "feed": null,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     10.299999999999999,
+     0.0,
+     -0.8
+    ],
+    "feed": 0.2,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     10.299999999999999,
+     0.0,
+     -19.7
+    ],
+    "feed": 0.2,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     15.2,
+     0.0,
+     -19.7
+    ],
+    "feed": 0.2,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G3",
+    "end": [
+     16.3,
+     0.0,
+     -20.8
+    ],
+    "feed": 0.2,
+    "center": [
+     15.2,
+     -20.8
+    ],
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     16.3,
+     0.0,
+     -39.699999999999996
+    ],
+    "feed": 0.2,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     24.2,
+     0.0,
+     -39.699999999999996
+    ],
+    "feed": 0.2,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     26.0,
+     0.0,
+     -39.699999999999996
+    ],
+    "feed": 0.2,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G0",
+    "end": [
+     26.0,
+     0.0,
+     1.0
+    ],
+    "feed": null,
+    "center": null,
+    "axis": null,
+    "c": null
+   }
+  ]
+ },
+ "s20_koni": {
+  "name": "kaba",
+  "tool": {
+   "id": 1,
+   "name": "T",
+   "kind": "tornalama",
+   "nose_r": 0.8,
+   "tip": 3,
+   "kappa_r": 93.0,
+   "eps_r": 55.0,
+   "width": 0.0,
+   "cutting": {},
+   "edge_len": null,
+   "holder": null
+  },
+  "start": [
+   26.0,
+   0.0,
+   1.0
+  ],
+  "rpm": 2000.0,
+  "plane": "G18",
+  "feed_mode": "G95",
+  "css": 180.0,
+  "frame": null,
+  "coord": "kartezyen",
+  "cyl_r": null,
+  "station": null,
+  "meta": null,
+  "moves": [
+   {
+    "type": "G0",
+    "end": [
+     22.46,
+     0.0,
+     1.0
+    ],
+    "feed": null,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     22.46,
+     0.0,
+     -28.10289209322556
+    ],
+    "feed": 0.2,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     22.96,
+     0.0,
+     -27.60289209322556
+    ],
+    "feed": 0.2,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G0",
+    "end": [
+     22.96,
+     0.0,
+     1.0
+    ],
+    "feed": null,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G0",
+    "end": [
+     19.92,
+     0.0,
+     1.0
+    ],
+    "feed": null,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     19.92,
+     0.0,
+     -23.703483042000617
+    ],
+    "feed": 0.2,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     20.42,
+     0.0,
+     -23.203483042000617
+    ],
+    "feed": 0.2,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G0",
+    "end": [
+     20.42,
+     0.0,
+     1.0
+    ],
+    "feed": null,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G0",
+    "end": [
+     17.380000000000003,
+     0.0,
+     1.0
+    ],
+    "feed": null,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     17.380000000000003,
+     0.0,
+     -19.304073990775667
+    ],
+    "feed": 0.2,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     17.880000000000003,
+     0.0,
+     -18.804073990775667
+    ],
+    "feed": 0.2,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G0",
+    "end": [
+     17.880000000000003,
+     0.0,
+     1.0
+    ],
+    "feed": null,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G0",
+    "end": [
+     14.84,
+     0.0,
+     1.0
+    ],
+    "feed": null,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     14.84,
+     0.0,
+     -14.904664939550715
+    ],
+    "feed": 0.2,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     15.34,
+     0.0,
+     -14.404664939550715
+    ],
+    "feed": 0.2,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G0",
+    "end": [
+     15.34,
+     0.0,
+     1.0
+    ],
+    "feed": null,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G0",
+    "end": [
+     12.299999999999999,
+     0.0,
+     1.0
+    ],
+    "feed": null,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     12.299999999999999,
+     0.0,
+     -0.8
+    ],
+    "feed": 0.2,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     12.299999999999999,
+     0.0,
+     -10.505255888325763
+    ],
+    "feed": 0.2,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     23.3820906799011,
+     0.0,
+     -29.7
+    ],
+    "feed": 0.2,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     24.2,
+     0.0,
+     -29.7
+    ],
+    "feed": 0.2,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     26.0,
+     0.0,
+     -29.7
+    ],
+    "feed": 0.2,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G0",
+    "end": [
+     26.0,
+     0.0,
+     1.0
+    ],
+    "feed": null,
+    "center": null,
+    "axis": null,
+    "c": null
+   }
+  ]
+ },
+ "s20_yay": {
+  "name": "kaba",
+  "tool": {
+   "id": 1,
+   "name": "T",
+   "kind": "tornalama",
+   "nose_r": 0.8,
+   "tip": 3,
+   "kappa_r": 93.0,
+   "eps_r": 55.0,
+   "width": 0.0,
+   "cutting": {},
+   "edge_len": null,
+   "holder": null
+  },
+  "start": [
+   26.0,
+   0.0,
+   1.0
+  ],
+  "rpm": 2000.0,
+  "plane": "G18",
+  "feed_mode": "G95",
+  "css": 180.0,
+  "frame": null,
+  "coord": "kartezyen",
+  "cyl_r": null,
+  "station": null,
+  "meta": null,
+  "moves": [
+   {
+    "type": "G0",
+    "end": [
+     22.333333333333332,
+     0.0,
+     1.0
+    ],
+    "feed": null,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     22.333333333333332,
+     0.0,
+     -29.7
+    ],
+    "feed": 0.2,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     22.833333333333332,
+     0.0,
+     -29.2
+    ],
+    "feed": 0.2,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G0",
+    "end": [
+     22.833333333333332,
+     0.0,
+     1.0
+    ],
+    "feed": null,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G0",
+    "end": [
+     19.666666666666668,
+     0.0,
+     1.0
+    ],
+    "feed": null,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     19.666666666666668,
+     0.0,
+     -1.6108855164194342
+    ],
+    "feed": 0.2,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     20.166666666666668,
+     0.0,
+     -1.1108855164194342
+    ],
+    "feed": 0.2,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G0",
+    "end": [
+     20.166666666666668,
+     0.0,
+     1.0
+    ],
+    "feed": null,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G0",
+    "end": [
+     16.2,
+     0.0,
+     1.0
+    ],
+    "feed": null,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     16.2,
+     0.0,
+     0.30000000000000004
+    ],
+    "feed": 0.2,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G3",
+    "end": [
+     20.3,
+     0.0,
+     -3.8
+    ],
+    "feed": 0.2,
+    "center": [
+     16.2,
+     -3.8
+    ],
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     20.3,
+     0.0,
+     -29.7
+    ],
+    "feed": 0.2,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     24.2,
+     0.0,
+     -29.7
+    ],
+    "feed": 0.2,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     26.0,
+     0.0,
+     -29.7
+    ],
+    "feed": 0.2,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G0",
+    "end": [
+     26.0,
+     0.0,
+     1.0
+    ],
+    "feed": null,
+    "center": null,
+    "axis": null,
+    "c": null
+   }
+  ]
+ },
+ "s20_sifir_pay": {
+  "name": "kaba",
+  "tool": {
+   "id": 1,
+   "name": "T",
+   "kind": "tornalama",
+   "nose_r": 0.8,
+   "tip": 3,
+   "kappa_r": 93.0,
+   "eps_r": 55.0,
+   "width": 0.0,
+   "cutting": {},
+   "edge_len": null,
+   "holder": null
+  },
+  "start": [
+   26.0,
+   0.0,
+   1.0
+  ],
+  "rpm": 2000.0,
+  "plane": "G18",
+  "feed_mode": "G95",
+  "css": 180.0,
+  "frame": null,
+  "coord": "kartezyen",
+  "cyl_r": null,
+  "station": null,
+  "meta": null,
+  "moves": [
+   {
+    "type": "G0",
+    "end": [
+     23.142857142857142,
+     0.0,
+     1.0
+    ],
+    "feed": null,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     23.142857142857142,
+     0.0,
+     -29.88563535896545
+    ],
+    "feed": 0.2,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     23.642857142857142,
+     0.0,
+     -29.38563535896545
+    ],
+    "feed": 0.2,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G0",
+    "end": [
+     23.642857142857142,
+     0.0,
+     1.0
+    ],
+    "feed": null,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G0",
+    "end": [
+     21.285714285714285,
+     0.0,
+     1.0
+    ],
+    "feed": null,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     21.285714285714285,
+     0.0,
+     -26.66896957348039
+    ],
+    "feed": 0.2,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     21.785714285714285,
+     0.0,
+     -26.16896957348039
+    ],
+    "feed": 0.2,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G0",
+    "end": [
+     21.785714285714285,
+     0.0,
+     1.0
+    ],
+    "feed": null,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G0",
+    "end": [
+     19.42857142857143,
+     0.0,
+     1.0
+    ],
+    "feed": null,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     19.42857142857143,
+     0.0,
+     -23.452303787995337
+    ],
+    "feed": 0.2,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     19.92857142857143,
+     0.0,
+     -22.952303787995337
+    ],
+    "feed": 0.2,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G0",
+    "end": [
+     19.92857142857143,
+     0.0,
+     1.0
+    ],
+    "feed": null,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G0",
+    "end": [
+     17.57142857142857,
+     0.0,
+     1.0
+    ],
+    "feed": null,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     17.57142857142857,
+     0.0,
+     -20.235638002510274
+    ],
+    "feed": 0.2,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     18.07142857142857,
+     0.0,
+     -19.735638002510274
+    ],
+    "feed": 0.2,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G0",
+    "end": [
+     18.07142857142857,
+     0.0,
+     1.0
+    ],
+    "feed": null,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G0",
+    "end": [
+     15.714285714285712,
+     0.0,
+     1.0
+    ],
+    "feed": null,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     15.714285714285712,
+     0.0,
+     -17.018972217025215
+    ],
+    "feed": 0.2,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     16.21428571428571,
+     0.0,
+     -16.518972217025215
+    ],
+    "feed": 0.2,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G0",
+    "end": [
+     16.21428571428571,
+     0.0,
+     1.0
+    ],
+    "feed": null,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G0",
+    "end": [
+     13.857142857142858,
+     0.0,
+     1.0
+    ],
+    "feed": null,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     13.857142857142858,
+     0.0,
+     -13.802306431540163
+    ],
+    "feed": 0.2,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     14.357142857142858,
+     0.0,
+     -13.302306431540163
+    ],
+    "feed": 0.2,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G0",
+    "end": [
+     14.357142857142858,
+     0.0,
+     1.0
+    ],
+    "feed": null,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G0",
+    "end": [
+     12.0,
+     0.0,
+     1.0
+    ],
+    "feed": null,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     12.0,
+     0.0,
+     -0.8
+    ],
+    "feed": 0.2,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     12.0,
+     0.0,
+     -10.585640646055104
+    ],
+    "feed": 0.2,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     23.208885599144217,
+     0.0,
+     -30.000000000000004
+    ],
+    "feed": 0.2,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     24.2,
+     0.0,
+     -30.0
+    ],
+    "feed": 0.2,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     26.0,
+     0.0,
+     -30.0
+    ],
+    "feed": 0.2,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G0",
+    "end": [
+     26.0,
+     0.0,
+     1.0
+    ],
+    "feed": null,
+    "center": null,
+    "axis": null,
+    "c": null
+   }
+  ]
+ },
+ "s20_ic": {
+  "name": "kaba",
+  "tool": {
+   "id": 1,
+   "name": "T",
+   "kind": "ic_tornalama",
+   "nose_r": 0.4,
+   "tip": 2,
+   "kappa_r": 93.0,
+   "eps_r": 55.0,
+   "width": 0.0,
+   "cutting": {},
+   "edge_len": null,
+   "holder": null
+  },
+  "start": [
+   7.0,
+   0.0,
+   0.9999999999999999
+  ],
+  "rpm": 2000.0,
+  "plane": "G18",
+  "feed_mode": "G95",
+  "css": 180.0,
+  "frame": null,
+  "coord": "kartezyen",
+  "cyl_r": null,
+  "station": null,
+  "meta": null,
+  "moves": [
+   {
+    "type": "G0",
+    "end": [
+     9.929289321881345,
+     0.0,
+     0.9999999999999999
+    ],
+    "feed": null,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     9.929289321881345,
+     0.0,
+     -14.881896286922132
+    ],
+    "feed": 0.2,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     9.429289321881345,
+     0.0,
+     -14.381896286922132
+    ],
+    "feed": 0.2,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G0",
+    "end": [
+     9.429289321881345,
+     0.0,
+     0.9999999999999999
+    ],
+    "feed": null,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G0",
+    "end": [
+     11.85857864376269,
+     0.0,
+     0.9999999999999999
+    ],
+    "feed": null,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     11.85857864376269,
+     0.0,
+     -1.9563076347173065
+    ],
+    "feed": 0.2,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     11.35857864376269,
+     0.0,
+     -1.4563076347173065
+    ],
+    "feed": 0.2,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G0",
+    "end": [
+     11.35857864376269,
+     0.0,
+     0.9999999999999999
+    ],
+    "feed": null,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G0",
+    "end": [
+     13.905025253169418,
+     0.0,
+     0.9999999999999999
+    ],
+    "feed": null,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     13.905025253169418,
+     0.0,
+     0.09497474683058316
+    ],
+    "feed": 0.2,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     11.905025253169418,
+     0.0,
+     -1.9050252531694167
+    ],
+    "feed": 0.2,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G2",
+    "end": [
+     11.700000000000001,
+     0.0,
+     -2.4
+    ],
+    "feed": 0.2,
+    "center": [
+     12.4,
+     -2.4
+    ],
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     11.700000000000001,
+     0.0,
+     -14.700000000000001
+    ],
+    "feed": 0.2,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     10.4,
+     0.0,
+     -14.700000000000001
+    ],
+    "feed": 0.2,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G2",
+    "end": [
+     9.700000000000001,
+     0.0,
+     -15.4
+    ],
+    "feed": 0.2,
+    "center": [
+     10.4,
+     -15.4
+    ],
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     9.700000000000001,
+     0.0,
+     -29.7
+    ],
+    "feed": 0.2,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     8.4,
+     0.0,
+     -29.7
+    ],
+    "feed": 0.2,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     7.0,
+     0.0,
+     -29.7
+    ],
+    "feed": 0.2,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G0",
+    "end": [
+     7.0,
+     0.0,
+     0.9999999999999999
+    ],
+    "feed": null,
+    "center": null,
+    "axis": null,
+    "c": null
+   }
+  ]
+ },
+ "s20_kisa_duvar": {
+  "name": "kaba",
+  "tool": {
+   "id": 1,
+   "name": "T",
+   "kind": "tornalama",
+   "nose_r": 0.8,
+   "tip": 3,
+   "kappa_r": 93.0,
+   "eps_r": 55.0,
+   "width": 0.0,
+   "cutting": {},
+   "edge_len": null,
+   "holder": null
+  },
+  "start": [
+   17.0,
+   0.0,
+   1.0
+  ],
+  "rpm": 2000.0,
+  "plane": "G18",
+  "feed_mode": "G95",
+  "css": 180.0,
+  "frame": null,
+  "coord": "kartezyen",
+  "cyl_r": null,
+  "station": null,
+  "meta": null,
+  "moves": [
+   {
+    "type": "G0",
+    "end": [
+     14.1,
+     0.0,
+     1.0
+    ],
+    "feed": null,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     14.1,
+     0.0,
+     -19.7
+    ],
+    "feed": 0.2,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     14.6,
+     0.0,
+     -19.2
+    ],
+    "feed": 0.2,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G0",
+    "end": [
+     14.6,
+     0.0,
+     1.0
+    ],
+    "feed": null,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G0",
+    "end": [
+     12.200000000000001,
+     0.0,
+     1.0
+    ],
+    "feed": null,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     12.200000000000001,
+     0.0,
+     -19.7
+    ],
+    "feed": 0.2,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     12.700000000000001,
+     0.0,
+     -19.2
+    ],
+    "feed": 0.2,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G0",
+    "end": [
+     12.700000000000001,
+     0.0,
+     1.0
+    ],
+    "feed": null,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G0",
+    "end": [
+     10.299999999999999,
+     0.0,
+     1.0
+    ],
+    "feed": null,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     10.299999999999999,
+     0.0,
+     -0.8
+    ],
+    "feed": 0.2,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     10.299999999999999,
+     0.0,
+     -19.7
+    ],
+    "feed": 0.2,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     14.2,
+     0.0,
+     -19.7
+    ],
+    "feed": 0.2,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G3",
+    "end": [
+     15.3,
+     0.0,
+     -20.8
+    ],
+    "feed": 0.2,
+    "center": [
+     14.2,
+     -20.8
+    ],
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     15.3,
+     0.0,
+     -34.70455488498965
+    ],
+    "feed": 0.2,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G1",
+    "end": [
+     17.0,
+     0.0,
+     -34.70455488498965
+    ],
+    "feed": 0.2,
+    "center": null,
+    "axis": null,
+    "c": null
+   },
+   {
+    "type": "G0",
+    "end": [
+     17.0,
+     0.0,
+     1.0
+    ],
+    "feed": null,
+    "center": null,
+    "axis": null,
+    "c": null
+   }
+  ]
+ }
+}

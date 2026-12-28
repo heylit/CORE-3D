@@ -47,6 +47,8 @@ export interface Is {
   gcode: { metin: string; islem: number | null }[];
   satir_hareket: ([number, number] | null)[];
   sure: { toplam: number; islem: number[]; kumulatif_url: string };
+  /** AT11: SPEC 72 çevrim süresi (ivme, takım değişimi, iş mili); profilde zaman verisi yoksa null. */
+  sure_gercekci?: number | null;
   kontroller: Kontrol[];
 }
 

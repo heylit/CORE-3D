@@ -172,12 +172,15 @@ def _gauss_newton(
 
 def _conflict(sys: _System, r: np.ndarray, tol: float) -> None:
     esik = max(tol, 1e-6 * float(np.abs(r).max()))
-    kume, i = [], 0
+    kume, yaylar, i = [], [], 0
     for key, w in sys.blocks:
-        if isinstance(key, int) and np.abs(r[i : i + w]).max() > esik:
-            kume.append(key)
+        if np.abs(r[i : i + w]).max() > esik:
+            (kume if isinstance(key, int) else yaylar).append(key)
         i += w
-    adlar = ", ".join(f"{k} ({sys.s.constraints[k].type})" for k in kume)
+    # Yay iç koşulu (|ca| = |cb|) tutmuyorsa yay kimliği de metinde geçer (SPEC AT8 Kapsam 2)
+    adlar = ", ".join(
+        [f"yay {a} (|ca| = |cb|)" for a in yaylar] + [f"{k} ({sys.s.constraints[k].type})" for k in kume]
+    )
     raise SketchError(
         f"Kroki / kısıt {adlar}: kısıtlar çelişiyor (max|r| = {np.abs(r).max():.3g} mm)"
         " — bu kısıtlardan birini kaldırın ya da değerini değiştirin",
@@ -204,8 +207,8 @@ def _rank(A: np.ndarray, esik: float) -> int:
 
 
 def _redundant(sys: _System, J: np.ndarray, rank: int) -> tuple[int, ...]:
-    if rank == J.shape[0]:
-        return ()
+    if rank == J.shape[0] or J.size == 0:
+        return ()  # bilinmeyen ya da denklem yok: SVD'ye girilmez (SPEC AT8 Kapsam 1)
     esik = RANK_TOL * np.linalg.svd(J, compute_uv=False)[0]
     out, i, onceki = [], 0, 0
     for key, w in sys.blocks:

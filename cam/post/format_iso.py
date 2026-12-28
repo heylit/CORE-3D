@@ -24,6 +24,7 @@ from cam.post.blocks import (
     Arc,
     Block,
     Comment,
+    Coolant,
     Cycle,
     CycleEnd,
     Dwell,
@@ -36,6 +37,7 @@ from cam.post.blocks import (
     Start,
     ToolChange,
     ToolLength,
+    sogutma_kodu,
 )
 
 __all__ = ["HAAS", "format", "plan"]
@@ -52,8 +54,11 @@ class _Planner:
         safe_z: float,
         tool_change_z: float | None,
         length_offsets: dict[int, float] | None = None,
+        coolant: str | None = None,
     ) -> None:
         self.length_offsets = length_offsets
+        self.coolant = coolant  # SPEC AT3: "M7" / "M8" / None (soğutma yazılmaz)
+        self.coolant_on = False
         self.d = dialect
         self.state = ModalState()
         self.blocks: list[Block] = []
@@ -86,6 +91,12 @@ class _Planner:
         self.state.pos = tuple(self.s(v) for v in end)
 
     # --- program parçaları ------------------------------------------------------------
+    def coolant_off(self) -> None:
+        """Soğutma açıksa kapat (M9): her M5'ten ve program sonundan hemen önce (SPEC AT3)."""
+        if self.coolant_on:
+            self.blocks.append(Coolant(None))
+            self.coolant_on = False
+
     def retract(self) -> None:
         """Takım güvenli Z'nin altındaysa (yuvarlanmış değere göre) güvenli Z'ye G0."""
         pos = self.state.pos
@@ -99,6 +110,7 @@ class _Planner:
         changed = tool_id != self.state.tool
         if changed:
             if self.state.rpm is not None:
+                self.coolant_off()
                 self.blocks.append(Spindle(None))
                 self.state.rpm = None
             if self.tool_change_z is not None:
@@ -111,8 +123,12 @@ class _Planner:
             if self.length_offsets is not None:  # SPEC 14: GRBL G43.1
                 self.blocks.append(ToolLength(tool_id, self.s(self.length_offsets[tool_id])))
         if changed or S != self.state.rpm:
+            starts = self.state.rpm is None  # iş mili duruyordu: başlatma (devir değişimi değil)
             self.blocks.append(Spindle(S))
             self.state.rpm = S
+            if starts and self.coolant is not None:
+                self.blocks.append(Coolant(self.coolant))  # SPEC AT3: başlatmadan hemen sonra
+                self.coolant_on = True
         return changed
 
     def op_begin(self, tool_id: int, rpm: float, start) -> None:
@@ -251,12 +267,16 @@ def plan(
     tool_change_z: float | None = None,
     wcs: str | None = None,
     length_offsets: dict[int, float] | None = None,
+    coolant: str | None = None,
 ) -> list[Block]:
     """Dilden bağımsız blok planı; koordinat basamağı `dialect.decimals`.
 
     Parametreler `cam.gcode.write` ile aynı anlamdadır. `tool_change_z` (makine koordinatı) verilirse
     her takım değişiminden önce (ilki dahil) `MachineZ`. `wcs` (SPEC 14) baş satırdaki G54'ün yerine;
-    `length_offsets` (SPEC 14, GRBL) her takım değişiminden sonra `ToolLength`."""
+    `length_offsets` (SPEC 14, GRBL) her takım değişiminden sonra `ToolLength`.
+    `coolant` (SPEC AT3) "M8" / "M7": her iş mili başlatmasından sonra `Coolant(kod)`, her `Spindle(None)` ve
+    program sonundan önce `Coolant(None)`; `None` → soğutma bloğu yok (çıktı öncekiyle aynı)."""
+    coolant = sogutma_kodu(coolant, grbl=dialect.name == GRBL.name)
     if tool_change_z is not None:
         import math
 
@@ -265,7 +285,7 @@ def plan(
     z_s = _guvenli_z(ops, dialect, safe_z, stock_top)
     if length_offsets is not None:
         _ofsetler(length_offsets, ops, dialect)
-    p = _Planner(dialect, z_s, tool_change_z, length_offsets)
+    p = _Planner(dialect, z_s, tool_change_z, length_offsets, coolant)
     p.blocks.append(Start(program_no) if wcs is None else Start(program_no, wcs))
     for op in ops:
         if isinstance(op, Toolpath):
@@ -273,6 +293,7 @@ def plan(
         else:
             p.drill(op)
     p.retract()
+    p.coolant_off()
     p.blocks.append(End())
     return p.blocks
 
@@ -336,6 +357,8 @@ class _Formatter:
             self.emit(["G43.1", f"Z{self.c(b.delta)}"])
         elif isinstance(b, Spindle):
             self.emit(["M5"] if b.rpm is None else [f"S{b.rpm}", "M3"])
+        elif isinstance(b, Coolant):
+            self.emit(["M9" if b.kod is None else b.kod])
         elif isinstance(b, MachineZ):
             self.emit(["G53", "G0", f"Z{self.c(b.z)}"])
             self.motion = "G0"

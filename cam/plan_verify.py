@@ -9,6 +9,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from cam.gcode import DrillOp
 from cam.model import CamError
 from cam.plan import MillPlan
 from cam.plan_turn import TurnPlan
@@ -60,6 +61,7 @@ def verify_mill(plan: MillPlan, part: Part, cell: float = 0.5, machine: Machine 
             continue
         r = simulate(ops, stock, cell, machine, part_z=part_z, model="dexel", initial=dexel)
         collisions += r.collisions
+        collisions += _tabla(ops, stock.zmin - (plan.alt_bosluk if i == 0 else 0.0))
         gouge += r.gouge_volume()
         total += r.total_time
         dexel = r.dexel
@@ -74,6 +76,20 @@ def verify_mill(plan: MillPlan, part: Part, cell: float = 0.5, machine: Machine 
         expected_rest=expected,
         total_time=total,
     )
+
+
+def _tabla(ops: list, z_alt: float, tol: float = 1e-6) -> list[Collision]:
+    """AT2 §5: stok altındaki dalma alt_bosluk içinde serbesttir; z_alt'tan derine inen delik çarpışmadır.
+
+    Simülasyon stok kutusunun dışını bilmez (orada malzeme yoktur); sınırı yalnız plan verir. Bağlama 2'de
+    boşluk bilinmediği için z_alt = stok tabanı.
+    """
+    out = []
+    for k, op in enumerate(ops):
+        if isinstance(op, DrillOp) and (d := z_alt - op.z) > tol:
+            x, y = op.holes[0]
+            out.append(Collision("tabla_carpma", 0, k, (float(x), float(y), float(op.z)), d))
+    return out
 
 
 def _section(plan: TurnPlan) -> Region:

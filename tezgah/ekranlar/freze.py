@@ -3,6 +3,9 @@ A3 — freze ekranı (SPEC 24'ün ilk ekranı). Uçları SPEC 24'ün `/api/isler
 onlar kabuğun iş deposu uçları olarak kalır (`tezgah/depo.py`). Ekranın uçları (/api/ekran/freze):
     GET /isler → {"sema", "isler": [{"ad", "ornek"}]}; "ornek" = işin "isler" bölümündeki sırası, dinamik
                  işte null (parametreleri değiştirilemez: iş başka bir ekranın çıktısıdır).
+    GET /{ad}/gcode?sogutma=yok|M8|M7 → {"sema", "satirlar": [str]}: indirilecek program (AT11).
+                 Parametresiz ya da "yok" → işin `gcode` metinleri; "M8" / "M7" → AT3 soğutma satırlarıyla.
+                 Bilinmeyen iş → 404.
 Tezgâha gönderme uçları (SPEC 63 K8) `_gonder.py`'dedir.
 
 Bölüm "isler": örnek işlerin işlem başına parametreleri. Dinamik işler (is_kaydet) çekirdek çıktısıdır,
@@ -12,8 +15,9 @@ proje dosyasına girmez.
 from __future__ import annotations
 
 from collections.abc import Mapping
+from typing import Literal
 
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 
 from tezgah import SEMA, depo, kopru
 from tezgah.ekranlar import Ekran, _gonder
@@ -36,6 +40,17 @@ def isler() -> dict:
             ornek = sira.get(ad) if ad in sira and tanim is depo.al_ornek(ad) else None
             L.append({"ad": ad, "ornek": ornek})
     return {"sema": SEMA, "isler": L}
+
+
+@router.get("/{ad}/gcode")
+def gcode(ad: str, sogutma: Literal["yok", "M8", "M7"] | None = None) -> dict:
+    """İndirilecek freze programı; soğutma seçimi G-code'a `coolant` olarak gider (AT11 K2, K4)."""
+    if not depo.var_mi(ad):
+        raise HTTPException(404, f"Bilinmeyen iş: {ad!r}")
+    tanim = depo.al(ad)
+    if not isinstance(tanim, kopru.IsTanimi):
+        raise HTTPException(404, f"'{ad}' bir freze işi değil")
+    return {"sema": SEMA, "satirlar": kopru.program_satirlari(tanim, sogutma)}
 
 
 def disa_aktar() -> dict:

@@ -6,7 +6,7 @@ Uçlar (öneksiz; kabuk /api/ekran/plan altına bağlar):
                                 yüklenen parçalar da listededir (satırda `kurulum`)
     POST /yukle               gövde {dosya, icerik (base64 STEP)} → satır; parça yalnız bellekte (SPEC 47d)
     POST /{ad}/kurulum        gövde {tur?, yon?, yan?, ust?, alt?} → satır; yalnız yüklenen parça
-    GET  /{ad}/gcode/{program}?lehce= → {dosya, satirlar, dogrulandi}
+    GET  /{ad}/gcode/{program}?lehce=&sogutma=yok|M8|M7 → {dosya, satirlar, dogrulandi} (soğutma: AT11)
     GET  /{ad}                → Plan
     GET  /{ad}/ag             → ikili parça ağı; parça yoksa 404
     POST /{ad}/ne_olurdu      gövde {takim_kapat?, takim_ac?, secenek?} → {"plan": Plan, "fark": Fark}
@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import importlib.util
 import threading
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel
@@ -139,9 +139,11 @@ def kurulum(ad: str, g: KurulumDegisimi) -> dict:
 
 
 @router.get("/{ad}/gcode/{program}")
-def gcode(ad: str, program: int, lehce: str | None = None) -> dict:
+def gcode(
+    ad: str, program: int, lehce: str | None = None, sogutma: Literal["yok", "M8", "M7"] | None = None
+) -> dict:
     with _kilit:
-        return _oturum(ad).gcode(program, lehce)
+        return _oturum(ad).gcode(program, lehce, None if sogutma == "yok" else sogutma)
 
 
 @router.get("/{ad}")

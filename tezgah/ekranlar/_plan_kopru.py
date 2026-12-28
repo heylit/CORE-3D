@@ -58,6 +58,8 @@ GEREKCE_METNI: dict[str, str] = {
     "ustten_erisilemez": "Delik ekseni −Z değil: üstten erişilemez",
     "havsa_takimi_yok": "Havşa takımı yok: delik açılır, havşa açılmaz",
     "kilavuz_cevrimi_yok": "Kılavuz çevrimi (G84) yok: yalnız kılavuz matkabı deliği açılır",
+    "kilavuz_takimi_yok": "Bu diş için uygun kılavuz yok: yalnız kılavuz matkabı deliği açılır",
+    "dis_derinligi_yetmiyor": "Delik, diş boyu ve kılavuz giriş payı için yeterince derin değil",
     "baglama_carpismasi": "İşlem bağlama elemanına çarpıyor",
     "on_delik_yok": "Ham malzeme dolu: iç profil için ön delik yok",
     "genel_girinti": "Profilli kanal işlemi yok",
@@ -67,6 +69,8 @@ NOT_METNI: dict[str, str] = {
     "yan_paso_kisildi": "Yan paso kısıldı",
     "delik_tasma_kisildi": "Delik taşması kısıldı",
     "ikinci_baglama": "Alt yüz için ikinci bağlama",
+    "uc_acisi_yok": "Matkabın uç açısı bilinmiyor: taşma uç konisi olmadan hesaplandı",
+    "alt_bosluk_kullanildi": "Delik, parça altındaki boşluğa iner (stok tabanının altına)",
 }
 
 _GRUP = re.compile(r"^([a-z_]+)\[(\d+(?:,\d+)*)\]$")
@@ -321,8 +325,13 @@ def _gcode(
     lib: ToolLibrary,
     takim_degistirme: tuple[float, float] | None = None,
     lehce: str | None = None,
+    sogutma: str | None = None,
 ) -> list[list[str]]:
-    """Program başına satırlar. `lehce` None → freze "grbl", torna "fanuc"; desteklenmeyen → CamError."""
+    """Program başına satırlar. `lehce` None → freze "grbl", torna "fanuc"; desteklenmeyen → CamError.
+
+    `sogutma` (AT11) "M8" / "M7" → freze programları AT3 soğutma satırlarıyla; None → `MillPlan.gcode` aynen.
+    Torna programında soğutma seçimi yok → CamError.
+    """
     from cam.gcode import FANUC, GRBL
 
     torna = _torna_mu(plan)
@@ -331,9 +340,33 @@ def _gcode(
     if lehce not in lehceler:
         raise CamError(f"G-code lehçesi {lehce!r} bu planda yok (geçerli: {', '.join(lehceler)})")
     if torna:
+        if sogutma is not None:
+            raise CamError("Torna programında soğutma seçimi yok (AT11 yalnız freze)")
         tc = takim_degistirme or TORNA_TAKIM_DEGISTIRME
         return [plan.gcode(spindle=TORNA_SPINDLE, tool_change=tc).splitlines()]
-    return [p.splitlines() for p in plan.gcode(lib, lehceler[lehce], program_no=1)]
+    if sogutma is None:
+        return [p.splitlines() for p in plan.gcode(lib, lehceler[lehce], program_no=1)]
+    return [p.splitlines() for p in _freze_sogutmali(plan, lib, lehceler[lehce], sogutma)]
+
+
+def _freze_sogutmali(plan: MillPlan, lib: ToolLibrary, dialect, sogutma: str) -> list[str]:
+    """`MillPlan.gcode` (program_no = 1) ile aynı programlar, `write(coolant=sogutma)` ile (AT3 kuralı)."""
+    from cam.gcode import GRBL, write
+    from cam.tool_length import length_offsets
+
+    out = []
+    for i, setup in enumerate(plan.setups):
+        ops = plan.ops_for(i)
+        if not ops:
+            continue
+        ids = list(dict.fromkeys(o.tool_id for o in plan.ops if o.setup == i))
+        lo = length_offsets(lib, ids, ref_id=ids[0]) if dialect.name == GRBL.name else None
+        alt = plan.alt_bosluk if i == 0 else 0.0
+        P = write(
+            ops, dialect, program_no=1 + i, setup=setup, length_offsets=lo, alt_bosluk=alt, coolant=sogutma
+        )
+        out.append(P)
+    return out
 
 
 def _notlu(satirlar: list[str], notlar: list[str]) -> list[str]:
@@ -733,9 +766,10 @@ class PlanOturumu:
                 self._dogrulamalar[iz] = pv.verify_mill(plan, self.girdi.part, cell=HUCRE_FREZE)
         return self._json(plan, self._dogrulamalar[iz])
 
-    def gcode(self, program: int, lehce: str | None = None) -> dict:
-        """İndirilecek program: `{dosya, satirlar, dogrulandi}`. Takımların örnek olduğu metinde yazar."""
-        programlar = _gcode(self.plan(), self.girdi.lib, self.girdi.takim_degistirme, lehce)
+    def gcode(self, program: int, lehce: str | None = None, sogutma: str | None = None) -> dict:
+        """İndirilecek program: `{dosya, satirlar, dogrulandi}`. Takımların örnek olduğu metinde yazar.
+        `sogutma` "M8" / "M7" → soğutma satırlarıyla (AT11); None → soğutmasız."""
+        programlar = _gcode(self.plan(), self.girdi.lib, self.girdi.takim_degistirme, lehce, sogutma)
         if not 0 <= program < len(programlar):
             raise CamError(f"'{self.girdi.ad}' planında {program + 1} numaralı program yok")
         d = self._dogrulamalar.get(self._iz(self.kapali, self.secenekler))
@@ -794,6 +828,7 @@ class PlanOturumu:
             islemler=islemler,
             parca_ag=ag,
             boy_ofsetleri=_boy_ofsetleri(ops, g.lib, kopru.IsTanimi.dialect),
+            notlar=(ORNEK_TAKIM_NOTU,),
         )
         return ad, tanim
 

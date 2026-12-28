@@ -48,6 +48,7 @@ import numpy as np
 
 from cam.gcode import GRBL, Dialect, DrillOp, read, snap, write
 from cam.model import ARCS, CamError, Move, MoveType, Setup, Stock, Toolpath
+from cam.sim.cevrim import TimeProfile, cycle_time
 from tezgah import SEMA
 
 KONUM_EPS = 5e-4  # mm: canlı bağ toleransı (K2)
@@ -83,6 +84,8 @@ class IsTanimi:
         None → ikisi de yazılmaz; arayüz telafisiz çok takımlı programı indirtmez.
     notlar  : programın başına `(…)` açıklama satırı olarak yazılan uyarılar (ör. örnek takım notu); ASCII,
         parantezsiz. Program numarası (`O....`) varsa onun altına, yoksa en başa girer; hareket değildir.
+    zaman_profili: SPEC 72 tezgâh zaman profili (AT11); verilirse `is_json` `sure_gercekci`'yi
+        `cycle_time` ile hesaplar. None → `sure_gercekci` null ("profil zaman verisi yok").
     """
 
     ad: str
@@ -94,6 +97,7 @@ class IsTanimi:
     parca_ag: tuple[np.ndarray, np.ndarray] | None = None
     boy_ofsetleri: dict[int, float] | None = None
     notlar: tuple[str, ...] = ()
+    zaman_profili: TimeProfile | None = None
 
 
 # ---------------------------------------------------------------- yardımcılar
@@ -174,11 +178,14 @@ def _hareketler(tanim: IsTanimi) -> list[dict]:
     return out
 
 
-def _yaz(tanim: IsTanimi, ops: list, z: float) -> list[str]:
-    """Op listesinin G-code satırları; boy ofseti verilmişse iş sıfırı ve `G43.1` ile."""
+def _yaz(tanim: IsTanimi, ops: list, z: float, sogutma: str | None = None) -> list[str]:
+    """Op listesinin G-code satırları; boy ofseti verilmişse iş sıfırı ve `G43.1` ile.
+
+    `sogutma` "M8" / "M7" → AT3 kuralıyla soğutma satırları (`write(coolant=...)`); None → soğutmasız.
+    """
     lo = tanim.boy_ofsetleri
     setup = None if lo is None else tanim.kurulum
-    return write(ops, tanim.dialect, safe_z=z, setup=setup, length_offsets=lo).splitlines()
+    return write(ops, tanim.dialect, safe_z=z, setup=setup, length_offsets=lo, coolant=sogutma).splitlines()
 
 
 def _satirlar(tanim: IsTanimi) -> tuple[list[str], list[int | None], list[list[int] | None]]:
@@ -291,6 +298,30 @@ def gcode_satirlari(tanim: IsTanimi) -> tuple[list[dict], list[list[int] | None]
     tam, satir_islem, satir_hareket = _satirlar(tanim)
     gcode = [{"metin": m, "islem": i} for m, i in zip(tam, satir_islem, strict=True)]
     return gcode, satir_hareket
+
+
+SOGUTMALAR = ("yok", "M8", "M7")  # AT11: Tezgah'ın soğutma seçimi ("yok" = soğutma satırı yazılmaz)
+
+
+def program_satirlari(tanim: IsTanimi, sogutma: str | None = None) -> list[str]:
+    """İndirilecek program (AT11). `sogutma` None / "yok" → `gcode_satirlari` metinleriyle aynı (K4);
+    "M8" / "M7" → aynı program, AT3 soğutma satırlarıyla. Başka değer → CamError."""
+    if sogutma is not None and sogutma not in SOGUTMALAR:
+        raise CamError(f"Soğutma {sogutma!r} geçersiz (geçerli: {', '.join(SOGUTMALAR)})")
+    if sogutma in (None, "yok"):
+        return [g["metin"] for g in gcode_satirlari(tanim)[0]]
+    _yollar(tanim)
+    ops = [isl.op for isl in tanim.islemler]
+    tam = _yaz(tanim, ops, _safe_z(tanim), sogutma)
+    bos = [None] * len(tam)
+    return _notlu(tanim, tam, bos, list(bos))[0]
+
+
+def sure_gercekci(tanim: IsTanimi) -> float | None:
+    """SPEC 72 `cycle_time` toplamı (ivme, takım değişimi, iş mili); zaman profili yoksa None."""
+    if tanim.zaman_profili is None:
+        return None
+    return float(cycle_time([isl.op for isl in tanim.islemler], tanim.zaman_profili).total)
 
 
 # ---------------------------------------------------------------- simülasyon (SPEC 05)
@@ -460,6 +491,7 @@ def is_json(tanim: IsTanimi) -> dict:
             "islem": [float(t) for t in sim.op_times],
             "kumulatif_url": f"/api/is/{tanim.ad}/noktalar",
         },
+        "sure_gercekci": sure_gercekci(tanim),
         "kontroller": _kontroller(tanim, sim),
     }
 

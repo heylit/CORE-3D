@@ -45,6 +45,7 @@ const SECENEK_ADI: Record<string, string> = {
   n_max: "En yüksek devir (dev/dk)",
   rpm_max: "Devir sınırı G50 (dev/dk)",
   rest: "Kalan malzeme işlemleri",
+  alt_bosluk: "Parça altı boşluk (mm)", // AT11 / AT2: paralel ya da feda plaka; boş → 0
 };
 
 const $ = <T extends HTMLElement = HTMLElement>(q: string) => document.querySelector<T>(q)!;
@@ -134,6 +135,8 @@ interface Durum {
   sekme: "gcode" | "kanit";
   bag: number;
   lehce: string;
+  /** AT11: indirilen freze programının soğutması (Karar K1: varsayılan M8). */
+  sogutma: "yok" | "M8" | "M7";
 }
 
 const D: Durum = {
@@ -149,6 +152,7 @@ const D: Durum = {
   sekme: "kanit",
   bag: 0,
   lehce: "",
+  sogutma: "M8",
 };
 
 const YON_ADI: Record<Kurulum["tur"], [string, string][]> = {
@@ -239,8 +243,11 @@ async function listele(): Promise<void> {
 
 function gcodeIndir(): Promise<void> {
   return istek(async () => {
-    const lehce = D.lehce ? `?lehce=${D.lehce}` : "";
-    const p = await D.K!.api.getJson<Program>(`/${D.ad}/gcode/${D.bag}${lehce}`);
+    const q = new URLSearchParams();
+    if (D.lehce) q.set("lehce", D.lehce);
+    if (D.plan?.tur === "freze") q.set("sogutma", D.sogutma); // torna programında soğutma seçimi yok
+    const s = q.toString();
+    const p = await D.K!.api.getJson<Program>(`/${D.ad}/gcode/${D.bag}${s ? `?${s}` : ""}`);
     const adres = URL.createObjectURL(new Blob([`${p.satirlar.join("\n")}\n`], { type: "text/plain" }));
     el("a", { href: adres, download: p.dosya }).click();
     setTimeout(() => URL.revokeObjectURL(adres), 10_000);
@@ -633,11 +640,12 @@ function takimBolumu(P: Plan): HTMLElement {
     if (mantiksal) g.checked = deger;
     else {
       g.value = deger === null ? "" : String(deger);
-      g.placeholder = "sınırsız";
+      g.placeholder = ad === "alt_bosluk" ? "0" : "sınırsız";
     }
     g.disabled = D.mesgul;
     g.addEventListener("change", () => {
-      const yeni = mantiksal ? g.checked : g.value === "" ? null : Number(g.value);
+      const bos = ad === "alt_bosluk" ? 0 : null; // alt boşluğun "sınırsız"ı yok
+      const yeni = mantiksal ? g.checked : g.value === "" ? bos : Number(g.value);
       void neOlurdu({ secenek: { [ad]: yeni } }, `${metin}: ${g.value || "sınırsız"}`);
     });
     b.append(el("label", { class: "p-secenek" }, el("span", {}, metin), g));
@@ -691,6 +699,22 @@ function eylemBolumu(P: Plan): HTMLElement {
         el("span", {}, "Kontrol ünitesi"),
         secici("lehce", lehceler, D.lehce, (v) => { D.lehce = v; }),
       ),
+    );
+    if (P.tur === "freze") {
+      // AT3: varsayılan GRBL derlemesinde M7 yok (sunucu reddeder); seçim GRBL'de M7'yi sunmaz
+      const sogutmalar: [string, string][] = [["yok", "Yok"], ["M8", "M8 (sıvı)"]];
+      if (D.lehce !== "grbl") sogutmalar.push(["M7", "M7 (sis)"]);
+      else if (D.sogutma === "M7") D.sogutma = "M8";
+      kutu.append(
+        el(
+          "label",
+          { class: "p-secenek" },
+          el("span", {}, "Soğutma"),
+          secici("sogutma", sogutmalar, D.sogutma, (v) => { D.sogutma = v as Durum["sogutma"]; }),
+        ),
+      );
+    }
+    kutu.append(
       el("p", { class: "p-aciklama" }, "Takımlar ve kesme değerleri örnektir. Ekrandaki G-code freze için GRBL biçimindedir."),
     );
   }
